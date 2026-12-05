@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
 local ENV = _G
@@ -127,6 +128,13 @@ local CameraController = {
     TransitionStarted = 0,
     TransitionDuration = 0.82,
     OriginalFOV = nil,
+    OrbitYaw = 0,
+    OrbitPitch = math.rad(18),
+    OrbitDistance = 22,
+    MouseSensitivity = 0.006,
+    MinDistance = 7,
+    MaxDistance = 55,
+    Dragging = false,
 }
 local AnimateTargetLock = nil
 local LoadTargetPortrait = nil
@@ -278,9 +286,14 @@ local function GetSpectateCameraGoal(player)
 
     local velocity = root.AssemblyLinearVelocity
     local focusPosition = root.Position + velocity * 0.055 + Vector3.new(0, 2.8, 0)
-    -- Rear three-quarter angle: keeps the target's body visible and leaves
-    -- enough space around them for the target-lock transition.
-    local cameraPosition = root.CFrame:PointToWorldSpace(Vector3.new(11, 7, 17))
+    local pitch = CameraController.OrbitPitch
+    local horizontal = math.cos(pitch) * CameraController.OrbitDistance
+    local offset = Vector3.new(
+        math.sin(CameraController.OrbitYaw) * horizontal,
+        math.sin(pitch) * CameraController.OrbitDistance,
+        math.cos(CameraController.OrbitYaw) * horizontal
+    )
+    local cameraPosition = focusPosition + offset
     local goal = CFrame.lookAt(cameraPosition, focusPosition, Vector3.new(0, 1, 0))
     return goal, focusPosition
 end
@@ -301,6 +314,15 @@ local function StartTargetSpectate(player)
     end
 
     CameraController.Target = player
+    local root = GetRoot(player)
+    if root then
+        local initialOffset = root.CFrame:VectorToWorldSpace(Vector3.new(11, 7, 17))
+        local horizontalDistance = Vector2.new(initialOffset.X, initialOffset.Z).Magnitude
+        CameraController.OrbitYaw = math.atan2(initialOffset.X, initialOffset.Z)
+        CameraController.OrbitPitch = math.atan2(initialOffset.Y, math.max(horizontalDistance, 0.01))
+        CameraController.OrbitDistance = math.clamp(initialOffset.Magnitude, CameraController.MinDistance, CameraController.MaxDistance)
+    end
+    CameraController.Dragging = false
     CameraController.Active = true
     CameraController.TransitionFrom = camera.CFrame
     CameraController.TransitionStarted = os.clock()
@@ -314,6 +336,7 @@ local function StopTargetSpectate()
     CameraController.Target = nil
     CameraController.TransitionFrom = nil
     CameraController.TransitionStarted = 0
+    CameraController.Dragging = false
 
     local camera = Workspace.CurrentCamera
     local saved = CameraController.Saved
@@ -372,6 +395,44 @@ local function StepTargetSpectate(deltaTime)
         camera.FieldOfView = CameraController.OriginalFOV or 70
     end
 end
+
+-- Manual orbit controls while spectating:
+-- Hold right mouse button and drag to rotate around the target.
+-- Use the mouse wheel to zoom between the minimum and maximum follow distance.
+TrackConnection(UserInputService.InputBegan:Connect(function(input)
+    if not CameraController.Active or not Settings.SpectateTarget then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        CameraController.Dragging = true
+    end
+end))
+
+TrackConnection(UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        CameraController.Dragging = false
+    end
+end))
+
+TrackConnection(UserInputService.InputChanged:Connect(function(input)
+    if not CameraController.Active or not Settings.SpectateTarget then return end
+
+    if input.UserInputType == Enum.UserInputType.MouseMovement and CameraController.Dragging then
+        local delta = input.Delta
+        CameraController.OrbitYaw -= delta.X * CameraController.MouseSensitivity
+        CameraController.OrbitPitch = math.clamp(
+            CameraController.OrbitPitch - delta.Y * CameraController.MouseSensitivity,
+            math.rad(-65),
+            math.rad(75)
+        )
+        CameraController.TransitionFrom = nil
+    elseif input.UserInputType == Enum.UserInputType.MouseWheel then
+        CameraController.OrbitDistance = math.clamp(
+            CameraController.OrbitDistance - input.Position.Z * 2.5,
+            CameraController.MinDistance,
+            CameraController.MaxDistance
+        )
+        CameraController.TransitionFrom = nil
+    end
+end))
 
 TrackConnection(RunService.RenderStepped:Connect(function(deltaTime)
     if CameraController.Active then
@@ -1116,8 +1177,9 @@ local TargetAvatar = New("ImageLabel", TargetAvatarRing, {
     ScaleType = Enum.ScaleType.Crop,
 })
 New("UICorner", TargetAvatar, { CornerRadius = UDim.new(1, 0) })
-local TargetLockLabel = MakeLabel(TargetCard, "TARGET LOCKED", UDim2.fromOffset(176, 84), UDim2.fromOffset(54, 13), Enum.Font.GothamBold, 7, Color3.fromRGB(91, 225, 209), Enum.TextXAlignment.Center)
+local TargetLockLabel = MakeLabel(TargetCard, "TARGET LOCKED", UDim2.fromOffset(176, 12), UDim2.fromOffset(56, 13), Enum.Font.GothamBold, 7, Color3.fromRGB(91, 225, 209), Enum.TextXAlignment.Center)
 TargetLockLabel.Visible = false
+local CameraHint = MakeLabel(TargetCard, "RMB DRAG / WHEEL", UDim2.fromOffset(171, 84), UDim2.fromOffset(64, 13), Enum.Font.GothamMedium, 6, Color3.fromRGB(130, 168, 190), Enum.TextXAlignment.Center)
 local GravityButton = New("TextButton", TargetCard, {
     Name = "GravityRushToggle",
     Position = UDim2.fromOffset(176, 104),

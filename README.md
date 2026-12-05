@@ -63,11 +63,11 @@ The chase speed has been restored to the original values: maximum `320`, with th
 The aim options are inspired by Nidal Hub's `M1 R Aimbot`, `Skill Aimbot` and `Aim Prediction` controls.
 
 - **M1 AIM** redirects local Mouse Hit/Target reads toward the Auto Bounty target; when Auto Bounty is not tracking anyone, it looks for a valid player near the cursor/FOV.
-- **SKILL AIM** applies the same target to supported skill Mouse/remote reads during the skill-key input window.
+- **SKILL AIM** applies the same target to the game's shared Mouse module and local Mouse target reads during the skill-key input window.
 - **PRED** leads moving targets for skills using recent position samples, distance and network ping. As in the Nidal Hub reference, prediction is for skills rather than M1.
 - The FOV circle is shown while either aim mode is enabled, if the executor supports the Drawing API.
 
-Aim redirection is executor- and game-version-dependent. It requires compatible hook support (notably `hookmetamethod`; skill targeting may also depend on how the current game build reads its Mouse module/remotes). The toggles can appear even when a particular executor does not expose those APIs.
+Aim redirection is executor- and game-version-dependent. It requires compatible hook support (notably `hookmetamethod` and, for the skill Mouse-module path, raw metatable access). The toggles can appear even when a particular executor does not expose those APIs.
 
 ## Important limitations
 

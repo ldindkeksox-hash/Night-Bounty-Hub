@@ -121,6 +121,7 @@ local LastV3At = 0
 local LastV4At = 0
 local LastSoruAt = 0
 local LastSkillAt = 0
+local LastGunM1At = 0
 local SkillCycleIndex = 1
 local WalkOnWaterThread = nil
 local WalkOnWaterPlane = nil
@@ -1133,6 +1134,12 @@ local function TryFastAttack()
                 SafeCall(function() leftClick:FireServer(direction.Unit, 1, true) end)
             end
         end
+    elseif equipped and equipped.ToolTip == "Gun" and os.clock() - LastGunM1At >= 0.22 then
+        -- Standard Tool activation gives non-Dragonstorm guns their regular M1
+        -- path. Nidal Hub uses a special Dragonstorm-only remote hook; this
+        -- generic path avoids copying that version-sensitive decompiled code.
+        LastGunM1At = os.clock()
+        SafeCall(function() equipped:Activate() end)
     end
 
     local net = GetNet()

@@ -53,7 +53,7 @@ When `G-TP` is enabled and a Gravity fruit with its `InFlight` state is present,
 The chase speed has been restored to the original values: maximum `320`, with the distance formula `clamp(80 + distance * 0.42, 80, 320)`.
 
 - **ALL SKILLS** rotates through the skill keys of the tools found in Character/Backpack: Melee (Z/X/C), Sword (Z/X), Blox Fruit (Z/X/C/V/F) and Gun (Z/X). Only one Roblox Tool can be equipped at a time, so Night Bounty equips each item in turn. Skills are attempted when the selected target is within 140 studs; unavailable mastery/cooldown moves are ignored by the game.
-- The normal M1/register-hit attack continues with the currently equipped tool. For a Blox Fruit tool, the script also tries its `LeftClickRemote` M1 pattern against the selected target.
+- The normal M1/register-hit attack continues with the currently equipped tool. For a Blox Fruit tool, the script also tries its `LeftClickRemote` M1 pattern; for Gun tools it additionally calls the tool's normal `Activate()` path on a 0.22-second throttle.
 - **V3** sends the game's `ActivateAbility` request every two seconds while enabled.
 - **V4** checks `RaceEnergy` and `RaceTransformed`, then calls the `Awakening` RemoteFunction when it is available. The character must have the required race state/energy.
 - **WATER** applies the Nidal Hub-style local `WaterBase-Plane` size change while enabled and restores the original size when disabled.

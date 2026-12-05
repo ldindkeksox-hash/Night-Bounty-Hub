@@ -71,7 +71,13 @@ local Settings = {
     AutoPVP = true,
     AutoHaki = true,
     AutoKen = true,
-    AutoV3 = true,
+    AutoV3 = false,
+    AutoV4 = false,
+    WalkOnWater = false,
+    AimM1 = false,
+    AimSkills = false,
+    AimPrediction = false,
+    AimFOV = 150,
     AutoSoru = false,
     AutoFlee = true,
     ESP = false,
@@ -80,7 +86,7 @@ local Settings = {
     TargetSkipSeconds = 30,
     MaxTargetDistance = 30000,
     MaxLevelGap = 700,
-    ChaseSpeed = 380,
+    ChaseSpeed = 320,
     AttackRange = 450,
     HoldWeapon = "Melee",
     AutoEquip = true,
@@ -111,8 +117,25 @@ local LastHakiAt = 0
 local LastPVPAt = 0
 local LastKenAt = 0
 local LastV3At = 0
+local LastV4At = 0
 local LastSoruAt = 0
 local LastSkillAt = 0
+local SkillCycleIndex = 1
+local WalkOnWaterThread = nil
+local WalkOnWaterPlane = nil
+local WalkOnWaterOriginalSize = nil
+local AimController = {
+    TargetPart = nil,
+    TargetPlayer = nil,
+    LastAction = "m1r",
+    LastSkillKey = nil,
+    SkillActiveUntil = 0,
+    LastScanAt = 0,
+    SampleRoot = nil,
+    Samples = {},
+    FOVCircle = nil,
+    HookInstalled = false,
+}
 local CombatRisk = false
 local InCombat = false
 local LastStatus = "IDLE"
@@ -278,6 +301,265 @@ local function GetTargetDistance(player)
     local myRoot, targetRoot = GetRoot(LocalPlayer), GetRoot(player)
     if not myRoot or not targetRoot then return math.huge end
     return (targetRoot.Position - myRoot.Position).Magnitude
+end
+
+
+-- Silent-aim adaptation from Nidal Hub's M1/skill target and prediction options.
+-- The target lock follows the Auto Bounty target when one exists.
+do
+    local function IsSkillKey(keyName)
+        return keyName == "Z" or keyName == "X" or keyName == "C" or keyName == "V" or keyName == "F"
+    end
+
+    TrackConnection(UserInputService.InputBegan:Connect(function(input)
+        if UserInputService:GetFocusedTextBox() then return end
+        local keyName = input.KeyCode.Name
+        if IsSkillKey(keyName) then
+            AimController.LastAction = "skill"
+            AimController.LastSkillKey = keyName
+            AimController.SkillActiveUntil = os.clock() + 0.45
+        elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.R then
+            AimController.LastAction = "m1r"
+            AimController.SkillActiveUntil = 0
+        end
+    end))
+    TrackConnection(UserInputService.WindowFocusReleased:Connect(function()
+        AimController.SkillActiveUntil = 0
+    end))
+
+    local function GetAimPart(player)
+        local character = GetCharacter(player)
+        if not character then return nil end
+        return character:FindFirstChild("Head")
+            or character:FindFirstChild("UpperTorso")
+            or character:FindFirstChild("HumanoidRootPart")
+    end
+
+    local function FindAimTarget()
+        if CurrentTarget and IsTargetValid(CurrentTarget) then
+            local part = GetAimPart(CurrentTarget)
+            if part then
+                AimController.TargetPlayer = CurrentTarget
+                return part
+            end
+        end
+
+        local camera = Workspace.CurrentCamera
+        local myRoot = GetRoot(LocalPlayer)
+        if not camera or not myRoot then return nil end
+        local mousePosition = UserInputService:GetMouseLocation()
+        local bestPart, bestPlayer, bestScreenDistance = nil, nil, Settings.AimFOV
+
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and IsTargetValid(player) then
+                local part = GetAimPart(player)
+                if part then
+                    local screenPoint, visible = camera:WorldToViewportPoint(part.Position)
+                    if visible or Settings.Aim360 then
+                        local screenDistance
+                        if visible then
+                            screenDistance = (Vector2.new(screenPoint.X, screenPoint.Y) - mousePosition).Magnitude
+                        elseif Settings.Aim360 then
+                            screenDistance = (part.Position - myRoot.Position).Magnitude / 100
+                        end
+                        if screenDistance and screenDistance < bestScreenDistance then
+                            bestScreenDistance = screenDistance
+                            bestPart = part
+                            bestPlayer = player
+                        end
+                    end
+                end
+            end
+        end
+        AimController.TargetPlayer = bestPlayer
+        return bestPart
+    end
+
+    local function GetPredictedAimPosition(part)
+        if not part or not part.Parent then return part and part.Position end
+        local root = part.Parent:FindFirstChild("HumanoidRootPart") or part
+        local now = os.clock()
+        local rootPosition = root.Position
+        local samples = AimController.Samples
+
+        if root ~= AimController.SampleRoot
+            or (#samples > 0 and (rootPosition - samples[#samples].Position).Magnitude > 60) then
+            AimController.SampleRoot = root
+            table.clear(samples)
+        end
+
+        samples[#samples + 1] = { Time = now, Position = rootPosition }
+        while #samples > 2 and now - samples[1].Time > 0.20 do
+            table.remove(samples, 1)
+        end
+
+        local first = samples[1]
+        local elapsed = first and (now - first.Time) or 0
+        if elapsed < 0.05 then return part.Position end
+
+        local velocity = (rootPosition - first.Position) / elapsed
+        local speed = velocity.Magnitude
+        if speed < 1 then return part.Position end
+
+        local myRoot = GetRoot(LocalPlayer)
+        local distance = myRoot and (part.Position - myRoot.Position).Magnitude or 0
+        local ping = 0
+        pcall(function() ping = LocalPlayer:GetNetworkPing() end)
+        local leadTime = math.min(0.10 + ping + distance / 800, 0.60)
+        leadTime = math.min(leadTime, 150 / speed)
+        return part.Position + velocity * leadTime
+    end
+
+    local function IsSkillAimActive()
+        return Settings.AimSkills
+            and AimController.LastAction == "skill"
+            and os.clock() <= AimController.SkillActiveUntil
+            and IsSkillKey(AimController.LastSkillKey)
+    end
+
+    local function GetAimPosition(part, forSkill)
+        if forSkill and Settings.AimPrediction then
+            return GetPredictedAimPosition(part)
+        end
+        return part.Position
+    end
+
+    -- Optional FOV circle, matching the Nidal Hub aim-radius control.
+    pcall(function()
+        if type(Drawing) == "table" and type(Drawing.new) == "function" then
+            local circle = Drawing.new("Circle")
+            circle.Visible = false
+            circle.Color = Color3.fromRGB(90, 190, 255)
+            circle.Radius = Settings.AimFOV
+            circle.Thickness = 1.5
+            circle.Filled = false
+            AimController.FOVCircle = circle
+        end
+    end)
+
+    -- Patch the game's shared Mouse module for skill code that reads Mouse.Hit/Target.
+    pcall(function()
+        local moduleInstance = ReplicatedStorage:FindFirstChild("Mouse")
+        if not moduleInstance or not moduleInstance:IsA("ModuleScript") then return end
+        local ok, mouseModule = pcall(require, moduleInstance)
+        if not ok or type(mouseModule) ~= "table" then return end
+        if type(getrawmetatable) ~= "function" or type(setreadonly) ~= "function" then return end
+
+        local mt = getrawmetatable(mouseModule)
+        if not mt then return end
+        setreadonly(mt, false)
+        local oldModuleIndex = mt.__index
+        local realStore = {
+            Hit = rawget(mouseModule, "Hit"),
+            Target = rawget(mouseModule, "Target"),
+        }
+        rawset(mouseModule, "Hit", nil)
+        rawset(mouseModule, "Target", nil)
+
+        mt.__index = function(self, key)
+            local part = AimController.TargetPart
+            if Alive() and part and part.Parent and IsSkillAimActive() then
+                if key == "Hit" then return CFrame.new(GetAimPosition(part, true)) end
+                if key == "Target" then return part end
+            end
+            if type(oldModuleIndex) == "function" then
+                return oldModuleIndex(self, key)
+            elseif type(oldModuleIndex) == "table" then
+                return oldModuleIndex[key]
+            end
+            return realStore[key]
+        end
+        setreadonly(mt, true)
+    end)
+
+    -- M1/R silent aim redirects the local Mouse Hit/Target reads.
+    pcall(function()
+        if type(hookmetamethod) ~= "function" then return end
+        local mouse = LocalPlayer:GetMouse()
+        local oldIndex
+        local wrapper = function(self, key)
+            if Alive() and self == mouse then
+                local part = AimController.TargetPart
+                local skillActive = IsSkillAimActive()
+                local m1Active = Settings.AimM1
+                local allowed = part and part.Parent and (m1Active or skillActive)
+
+                if allowed then
+                    local forSkill = skillActive and AimController.LastAction == "skill"
+                    local position = GetAimPosition(part, forSkill)
+                    local camera = Workspace.CurrentCamera
+                    if key == "Hit" then return CFrame.new(position) end
+                    if key == "Target" then return part end
+                    if key == "UnitRay" and camera then
+                        local direction = position - camera.CFrame.Position
+                        if direction.Magnitude > 0 then return Ray.new(camera.CFrame.Position, direction.Unit) end
+                    end
+                end
+            end
+            return oldIndex(self, key)
+        end
+        if type(newcclosure) == "function" then wrapper = newcclosure(wrapper) end
+        oldIndex = hookmetamethod(game, "__index", wrapper)
+        AimController.HookInstalled = true
+    end)
+
+    -- Some Blox Fruits skill remotes pass their aim point as a Vector3 argument.
+    -- Limit replacement to the short input window after a selected skill key.
+    pcall(function()
+        if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then return end
+        local oldNamecall
+        local wrapper = function(self, ...)
+            if Alive() and IsSkillAimActive() then
+                local method = getnamecallmethod()
+                local remoteName = tostring(self)
+                if (method == "FireServer" or method == "InvokeServer")
+                    and (remoteName == "RemoteEvent" or remoteName == "CommE" or remoteName == "RemoteFunction") then
+                    local part = AimController.TargetPart
+                    if part and part.Parent then
+                        local args = table.pack(...)
+                        local predictedPosition = GetAimPosition(part, true)
+                        local changed = false
+                        for index = 1, args.n do
+                            if typeof(args[index]) == "Vector3" then
+                                args[index] = predictedPosition
+                                changed = true
+                            end
+                        end
+                        if changed then
+                            return oldNamecall(self, table.unpack(args, 1, args.n))
+                        end
+                    end
+                end
+            end
+            return oldNamecall(self, ...)
+        end
+        if type(newcclosure) == "function" then wrapper = newcclosure(wrapper) end
+        oldNamecall = hookmetamethod(game, "__namecall", wrapper)
+        AimController.HookInstalled = true
+    end)
+
+    TrackConnection(RunService.RenderStepped:Connect(function()
+        local enabled = Settings.AimM1 or Settings.AimSkills
+        if not enabled then
+            AimController.TargetPart = nil
+            AimController.TargetPlayer = nil
+            AimController.SkillActiveUntil = 0
+            if AimController.FOVCircle then AimController.FOVCircle.Visible = false end
+            return
+        end
+
+        if os.clock() - AimController.LastScanAt >= 0.06 then
+            AimController.LastScanAt = os.clock()
+            AimController.TargetPart = FindAimTarget()
+        end
+
+        local circle = AimController.FOVCircle
+        if circle then
+            circle.Visible = true
+            circle.Radius = Settings.AimFOV
+            circle.Position = UserInputService:GetMouseLocation()
+        end
+    end))
 end
 
 local function GetSpectateCameraGoal(player)
@@ -745,13 +1027,78 @@ end
 
 local function TryAutoV3()
     if not Settings.AutoV3 or os.clock() - LastV3At < 2 then return end
-    local myRoot = GetRoot(LocalPlayer)
-    local targetRoot = CurrentTarget and GetRoot(CurrentTarget)
-    if not myRoot or not targetRoot or (targetRoot.Position - myRoot.Position).Magnitude > 180 then return end
     local commE = GetCommE()
     if not commE then return end
     LastV3At = os.clock()
     SafeCall(function() commE:FireServer("ActivateAbility") end)
+end
+
+local function TryAutoV4()
+    if not Settings.AutoV4 or os.clock() - LastV4At < 1 then return end
+    local character = GetCharacter(LocalPlayer)
+    if not character then return end
+    local energy = character:FindFirstChild("RaceEnergy")
+    local transformed = character:FindFirstChild("RaceTransformed")
+    if not energy or (tonumber(energy.Value) or 0) < 1 or not transformed or transformed.Value then return end
+
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local awakening = (backpack and backpack:FindFirstChild("Awakening")) or character:FindFirstChild("Awakening")
+    local remote = awakening and awakening:FindFirstChild("RemoteFunction")
+    if not remote or not remote:IsA("RemoteFunction") then return end
+
+    LastV4At = os.clock()
+    SafeCall(function() remote:InvokeServer(true) end)
+end
+
+TrackThread(task.spawn(function()
+    while Alive() do
+        if Settings.AutoV3 then SafeCall(TryAutoV3) end
+        if Settings.AutoV4 then SafeCall(TryAutoV4) end
+        task.wait(0.5)
+    end
+end))
+
+local function GetWaterPlane()
+    local map = Workspace:FindFirstChild("Map")
+    local plane = map and map:FindFirstChild("WaterBase-Plane")
+    return plane and plane:IsA("BasePart") and plane or nil
+end
+
+local function RestoreWalkOnWater()
+    local plane = WalkOnWaterPlane
+    local originalSize = WalkOnWaterOriginalSize
+    if plane and plane.Parent and originalSize then
+        pcall(function() plane.Size = originalSize end)
+    end
+    WalkOnWaterPlane = nil
+    WalkOnWaterOriginalSize = nil
+end
+
+local function StartWalkOnWater()
+    Settings.WalkOnWater = true
+    if WalkOnWaterThread then return end
+    WalkOnWaterThread = TrackThread(task.spawn(function()
+        while Alive() and Settings.WalkOnWater do
+            local plane = GetWaterPlane()
+            if plane then
+                if plane ~= WalkOnWaterPlane then
+                    WalkOnWaterPlane = plane
+                    WalkOnWaterOriginalSize = plane.Size
+                end
+                pcall(function()
+                    plane.Size = Vector3.new(1000, 112, 1000)
+                end)
+            end
+            task.wait(0.2)
+        end
+        RestoreWalkOnWater()
+        WalkOnWaterThread = nil
+    end))
+end
+
+local function StopWalkOnWater()
+    Settings.WalkOnWater = false
+    RestoreWalkOnWater()
 end
 
 local function TryAutoSoru()
@@ -805,10 +1152,23 @@ local function TryFastAttack()
     local targetHumanoid = GetHumanoid(CurrentTarget)
     if not character or not myRoot or not targetCharacter or not targetRoot or not targetHumanoid then return end
     if targetHumanoid.Health <= 0 then return end
-    if (targetRoot.Position - myRoot.Position).Magnitude > Settings.AttackRange then return end
+    local distance = (targetRoot.Position - myRoot.Position).Magnitude
+    if distance > Settings.AttackRange then return end
 
-    EnsureWeaponEquipped()
-    if not GetEquippedTool() and not character:FindFirstChild("EquippedWeapon") then return end
+    local equipped = GetEquippedTool()
+    if not equipped and not character:FindFirstChild("EquippedWeapon") then return end
+
+    -- Nidal Hub's fruit-M1 pattern, narrowed to the currently selected bounty target.
+    if equipped and equipped.ToolTip == "Blox Fruit" then
+        local leftClick = equipped:FindFirstChild("LeftClickRemote")
+        if leftClick and leftClick:IsA("RemoteEvent") and distance <= 500 then
+            local direction = (targetRoot.Position - myRoot.Position)
+            if direction.Magnitude > 0 then
+                SafeCall(function() leftClick:FireServer(direction.Unit, 1, true) end)
+            end
+        end
+    end
+
     local net = GetNet()
     if not net then return end
     local registerAttack = net:FindFirstChild("RE/RegisterAttack")
@@ -821,26 +1181,71 @@ local function TryFastAttack()
     end)
 end
 
+local function BuildAllEquipmentSkillCycle()
+    local keyMap = {
+        Melee = { "Z", "X", "C" },
+        Sword = { "Z", "X" },
+        ["Blox Fruit"] = { "Z", "X", "C", "V", "F" },
+        Gun = { "Z", "X" },
+    }
+    local priority = { Melee = 1, Sword = 2, ["Blox Fruit"] = 3, Gun = 4 }
+    local tools, seen = {}, {}
+    local character = GetCharacter(LocalPlayer)
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+
+    for _, container in ipairs({ character, backpack }) do
+        if container then
+            for _, tool in ipairs(container:GetChildren()) do
+                if tool:IsA("Tool") and keyMap[tool.ToolTip] and not seen[tool] then
+                    seen[tool] = true
+                    table.insert(tools, tool)
+                end
+            end
+        end
+    end
+
+    table.sort(tools, function(a, b)
+        local pa = priority[a.ToolTip] or 99
+        local pb = priority[b.ToolTip] or 99
+        if pa == pb then return a.Name < b.Name end
+        return pa < pb
+    end)
+
+    local sequence = {}
+    for _, tool in ipairs(tools) do
+        for _, key in ipairs(keyMap[tool.ToolTip]) do
+            table.insert(sequence, { Tool = tool, Key = key })
+        end
+    end
+    return sequence
+end
+
 local function TryAutoSkills()
-    if not Settings.AutoSkills or not CurrentTarget or os.clock() - LastSkillAt < 0.9 then return end
+    if not Settings.AutoSkills or not CurrentTarget or os.clock() - LastSkillAt < 0.22 then return end
     local myRoot = GetRoot(LocalPlayer)
     local targetRoot = GetRoot(CurrentTarget)
-    if not myRoot or not targetRoot then return end
-    if (targetRoot.Position - myRoot.Position).Magnitude > 120 then return end
-    local tool = EnsureWeaponEquipped()
-    if not tool then return end
+    local humanoid = GetHumanoid(LocalPlayer)
+    if not myRoot or not targetRoot or not humanoid then return end
+    if (targetRoot.Position - myRoot.Position).Magnitude > 140 then return end
 
-    local tip = tostring(tool.ToolTip or "")
-    local keys = { "Z", "X" }
-    if tip == "Melee" then keys = { "Z", "X", "C" }
-    elseif tip == "Blox Fruit" then keys = { "Z", "X", "C", "V", "F" }
-    elseif tip == "Gun" then keys = { "Z", "X" } end
+    local sequence = BuildAllEquipmentSkillCycle()
+    if #sequence == 0 then return end
+    if SkillCycleIndex > #sequence then SkillCycleIndex = 1 end
 
-    for _, key in ipairs(keys) do
-        if not Alive() or not Settings.AutoBounty or not CurrentTarget then break end
-        PressKey(key, 0.08)
+    local action = sequence[SkillCycleIndex]
+    SkillCycleIndex = (SkillCycleIndex % #sequence) + 1
+    local character = GetCharacter(LocalPlayer)
+    if not action.Tool or not action.Tool.Parent then return end
+    if action.Tool.Parent ~= character then
+        SafeCall(function() humanoid:EquipTool(action.Tool) end)
         task.wait(0.06)
     end
+    if action.Tool.Parent ~= GetCharacter(LocalPlayer) then return end
+
+    AimController.LastAction = "skill"
+    AimController.LastSkillKey = action.Key
+    AimController.SkillActiveUntil = os.clock() + 0.45
+    PressKey(action.Key, 0.07)
     LastSkillAt = os.clock()
 end
 
@@ -878,7 +1283,7 @@ local function UpdateChase()
     if velocity then
         if distance > 8 then
             -- Accelerate hard over long gaps, then soften the approach near the target.
-            local speed = math.clamp(90 + distance * 0.50, 90, Settings.ChaseSpeed)
+            local speed = math.clamp(80 + distance * 0.42, 80, Settings.ChaseSpeed)
             velocity.VectorVelocity = delta.Unit * speed
         else
             velocity.VectorVelocity = Vector3.zero
@@ -1024,7 +1429,7 @@ local Panel = New("Frame", Screen, {
     Name = "Panel",
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromOffset(520, 286),
+    Size = UDim2.fromOffset(520, 328),
     BackgroundColor3 = Color3.fromRGB(12, 16, 27),
     BackgroundTransparency = 0.04,
     BorderSizePixel = 0,
@@ -1222,8 +1627,38 @@ local CameraButton = MakeButton("Camera", "VIEW  ON", 204, 82, Color3.fromRGB(42
 local HopButton = MakeButton("Hop", "HOP SERVER", 294, 90, Color3.fromRGB(82, 71, 135))
 local ResetButton = MakeButton("Reset", "RESET", 392, 96, Color3.fromRGB(89, 61, 76))
 
-local Footer = MakeLabel(Panel, "AUTO ATTACK  ON   ·   SKILLS  ON   ·   HAKI  ON   ·   SPECTATE  ON", UDim2.fromOffset(17, 249), UDim2.new(1, -34, 0, 18), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
-local ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 268), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
+local OptionRow = New("Frame", Panel, {
+    BackgroundTransparency = 1,
+    Position = UDim2.fromOffset(16, 246),
+    Size = UDim2.new(1, -32, 0, 30),
+})
+local function MakeOptionButton(name, label, x, width, color)
+    local button = New("TextButton", OptionRow, {
+        Name = name,
+        Position = UDim2.fromOffset(x, 0),
+        Size = UDim2.fromOffset(width, 27),
+        BackgroundColor3 = color,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Font = Enum.Font.GothamBold,
+        Text = label,
+        TextColor3 = Color3.fromRGB(240, 246, 255),
+        TextSize = 8,
+    })
+    New("UICorner", button, { CornerRadius = UDim.new(0, 7) })
+    New("UIStroke", button, { Color = Color3.fromRGB(110, 142, 188), Transparency = 0.62, Thickness = 1 })
+    return button
+end
+local AllSkillsButton = MakeOptionButton("AllSkills", "ALL SKILLS ON", 0, 84, Color3.fromRGB(41, 118, 101))
+local V3Button = MakeOptionButton("AutoV3", "V3 OFF", 89, 48, Color3.fromRGB(65, 66, 112))
+local V4Button = MakeOptionButton("AutoV4", "V4 OFF", 142, 48, Color3.fromRGB(65, 66, 112))
+local WaterButton = MakeOptionButton("WalkOnWater", "WATER OFF", 195, 66, Color3.fromRGB(43, 98, 119))
+local AimM1Button = MakeOptionButton("AimM1", "M1 AIM OFF", 266, 65, Color3.fromRGB(112, 58, 68))
+local AimSkillsButton = MakeOptionButton("AimSkills", "SKILL AIM OFF", 336, 68, Color3.fromRGB(112, 58, 68))
+local PredictionButton = MakeOptionButton("AimPrediction", "PRED OFF", 409, 58, Color3.fromRGB(60, 77, 123))
+
+local Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 283), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
+local ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 303), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
 
 -- Drag support for the compact overlay.
 do
@@ -1255,7 +1690,7 @@ end
 
 
 -- Refined micro-interactions: hover lift, press feedback and a soft panel entrance.
-for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton }) do
+for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton }) do
     local baseSize = button.Size
     local baseColor = button.BackgroundColor3
     TrackConnection(button.MouseEnter:Connect(function()
@@ -1381,7 +1816,26 @@ local function UpdateHUD()
     CameraButton.BackgroundColor3 = Settings.SpectateTarget and Color3.fromRGB(42, 105, 135) or Color3.fromRGB(54, 65, 83)
     GravityButton.Text = Settings.GravityTP and "G-TP ON" or "G-TP OFF"
     GravityButton.BackgroundColor3 = Settings.GravityTP and Color3.fromRGB(49, 96, 123) or Color3.fromRGB(54, 65, 83)
-    Footer.Text = "ATTACK  " .. (Settings.AutoAttack and "ON" or "OFF") .. "   ·   SKILLS  " .. (Settings.AutoSkills and "ON" or "OFF") .. "   ·   SPECTATE  " .. (Settings.SpectateTarget and "ON" or "OFF")
+
+    AllSkillsButton.Text = Settings.AutoSkills and "ALL SKILLS ON" or "ALL SKILLS OFF"
+    AllSkillsButton.BackgroundColor3 = Settings.AutoSkills and Color3.fromRGB(41, 118, 101) or Color3.fromRGB(54, 65, 83)
+    V3Button.Text = Settings.AutoV3 and "V3 ON" or "V3 OFF"
+    V3Button.BackgroundColor3 = Settings.AutoV3 and Color3.fromRGB(74, 91, 156) or Color3.fromRGB(54, 65, 83)
+    V4Button.Text = Settings.AutoV4 and "V4 ON" or "V4 OFF"
+    V4Button.BackgroundColor3 = Settings.AutoV4 and Color3.fromRGB(74, 91, 156) or Color3.fromRGB(54, 65, 83)
+    WaterButton.Text = Settings.WalkOnWater and "WATER ON" or "WATER OFF"
+    WaterButton.BackgroundColor3 = Settings.WalkOnWater and Color3.fromRGB(43, 130, 153) or Color3.fromRGB(54, 65, 83)
+    AimM1Button.Text = Settings.AimM1 and "M1 AIM ON" or "M1 AIM OFF"
+    AimM1Button.BackgroundColor3 = Settings.AimM1 and Color3.fromRGB(139, 66, 85) or Color3.fromRGB(54, 65, 83)
+    AimSkillsButton.Text = Settings.AimSkills and "SKILL AIM ON" or "SKILL AIM OFF"
+    AimSkillsButton.BackgroundColor3 = Settings.AimSkills and Color3.fromRGB(139, 66, 85) or Color3.fromRGB(54, 65, 83)
+    PredictionButton.Text = Settings.AimPrediction and "PRED ON" or "PRED OFF"
+    PredictionButton.BackgroundColor3 = Settings.AimPrediction and Color3.fromRGB(73, 101, 160) or Color3.fromRGB(54, 65, 83)
+
+    Footer.Text = "ATTACK  " .. (Settings.AutoAttack and "ON" or "OFF")
+        .. "  ·  ALL SKILLS  " .. (Settings.AutoSkills and "ON" or "OFF")
+        .. "  ·  V3  " .. (Settings.AutoV3 and "ON" or "OFF")
+        .. "  ·  V4  " .. (Settings.AutoV4 and "ON" or "OFF")
     if LastError then
         ErrorLabel.Text = tostring(LastError):sub(1, 90)
     else
@@ -1408,6 +1862,46 @@ end))
 
 TrackConnection(GravityButton.MouseButton1Click:Connect(function()
     Settings.GravityTP = not Settings.GravityTP
+    UpdateHUD()
+end))
+
+TrackConnection(AllSkillsButton.MouseButton1Click:Connect(function()
+    Settings.AutoSkills = not Settings.AutoSkills
+    UpdateHUD()
+end))
+
+TrackConnection(V3Button.MouseButton1Click:Connect(function()
+    Settings.AutoV3 = not Settings.AutoV3
+    UpdateHUD()
+end))
+
+TrackConnection(V4Button.MouseButton1Click:Connect(function()
+    Settings.AutoV4 = not Settings.AutoV4
+    UpdateHUD()
+end))
+
+TrackConnection(WaterButton.MouseButton1Click:Connect(function()
+    if Settings.WalkOnWater then
+        StopWalkOnWater()
+    else
+        StartWalkOnWater()
+    end
+    UpdateHUD()
+end))
+
+TrackConnection(AimM1Button.MouseButton1Click:Connect(function()
+    Settings.AimM1 = not Settings.AimM1
+    UpdateHUD()
+end))
+
+TrackConnection(AimSkillsButton.MouseButton1Click:Connect(function()
+    Settings.AimSkills = not Settings.AimSkills
+    if not Settings.AimSkills then AimController.SkillActiveUntil = 0 end
+    UpdateHUD()
+end))
+
+TrackConnection(PredictionButton.MouseButton1Click:Connect(function()
+    Settings.AimPrediction = not Settings.AimPrediction
     UpdateHUD()
 end))
 
@@ -1541,6 +2035,11 @@ function Runtime.Stop()
     end
     StopMovement()
     StopTargetSpectate()
+    StopWalkOnWater()
+    if AimController.FOVCircle then
+        pcall(function() AimController.FOVCircle:Remove() end)
+        AimController.FOVCircle = nil
+    end
     if Screen and Screen.Parent then Screen:Destroy() end
     if ENV.__NightBountyRuntime == Runtime then ENV.__NightBountyRuntime = nil end
 end

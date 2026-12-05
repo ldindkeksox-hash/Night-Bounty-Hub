@@ -1325,6 +1325,7 @@ local function TryAutoFlee()
     return true
 end
 
+local UpdateStatus
 local HopInProgress = false
 local VisitedServerIds = type(ENV.__NightBountyVisitedServers) == "table"
     and ENV.__NightBountyVisitedServers or {}
@@ -1456,6 +1457,11 @@ local function QueueNightBountyReexecution()
     AddQueueFunction(ENV.queueonteleport)
     AddQueueFunction(type(ENV.syn) == "table" and ENV.syn.queue_on_teleport or nil)
     AddQueueFunction(type(ENV.fluxus) == "table" and ENV.fluxus.queue_on_teleport or nil)
+    -- Some executors expose queue helpers as globals without copying them to getgenv().
+    pcall(function() AddQueueFunction(queue_on_teleport) end)
+    pcall(function() AddQueueFunction(queueonteleport) end)
+    pcall(function() if type(syn) == "table" then AddQueueFunction(syn.queue_on_teleport) end end)
+    pcall(function() if type(fluxus) == "table" then AddQueueFunction(fluxus.queue_on_teleport) end end)
 
     for _, queueFunction in ipairs(queueFunctions) do
         local ok = pcall(queueFunction, source)
@@ -1469,6 +1475,7 @@ local function DoServerHop()
     if IsBountyAtRisk() then
         LastStatus = "AT RISK"
         LastError = "Hop blocked: bounty is at risk"
+        if UpdateStatus then UpdateStatus("AT RISK") end
         return false
     end
 
@@ -1476,6 +1483,7 @@ local function DoServerHop()
     if not browser or not browser:IsA("RemoteFunction") then
         LastError = "Server browser remote unavailable"
         LastStatus = "HOP FAILED"
+        if UpdateStatus then UpdateStatus("HOP FAILED") end
         return false
     end
 
@@ -1483,6 +1491,7 @@ local function DoServerHop()
     LastHopAt = os.clock()
     LastStatus = "SERVER HOP"
     LastError = nil
+    if UpdateStatus then UpdateStatus("SERVER HOP") end
     ClearTarget(false)
 
     task.spawn(function()
@@ -1500,6 +1509,7 @@ local function DoServerHop()
         if IsBountyAtRisk() then
             LastError = "Hop cancelled: bounty became at risk"
             LastStatus = "AT RISK"
+            if UpdateStatus then UpdateStatus("AT RISK") end
             HopInProgress = false
             return
         end
@@ -1508,6 +1518,7 @@ local function DoServerHop()
         if not server then
             LastError = fetchError or "No eligible server found"
             LastStatus = "HOP FAILED"
+            if UpdateStatus then UpdateStatus("HOP FAILED") end
             HopInProgress = false
             return
         end
@@ -1521,6 +1532,7 @@ local function DoServerHop()
         if IsBountyAtRisk() then
             LastError = "Hop cancelled: bounty became at risk"
             LastStatus = "AT RISK"
+            if UpdateStatus then UpdateStatus("AT RISK") end
             HopInProgress = false
             return
         end
@@ -1535,15 +1547,18 @@ local function DoServerHop()
         if not teleportOk or teleportResult == false then
             LastError = "Server teleport request failed: " .. tostring(teleportResult)
             LastStatus = "HOP FAILED"
+            if UpdateStatus then UpdateStatus("HOP FAILED") end
             HopInProgress = false
             return
         end
 
         LastStatus = "HOPPING"
+        if UpdateStatus then UpdateStatus("HOPPING") end
         task.delay(15, function()
             if Alive() and game.JobId == startJobId and HopInProgress then
                 LastError = "Teleport did not start; try HOP again"
                 LastStatus = "HOP FAILED"
+                if UpdateStatus then UpdateStatus("HOP FAILED") end
                 HopInProgress = false
             end
         end)
@@ -1889,7 +1904,7 @@ PanelIntro:Play()
 PanelScaleIntro:Play()
 TweenService:Create(PanelStroke, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.18 }):Play()
 
-local function UpdateStatus(text)
+UpdateStatus = function(text)
     if StatusPill.Text == "●  " .. text then return end
     LastStatus = text
     StatusPill.Text = "●  " .. text
@@ -1900,6 +1915,10 @@ local function UpdateStatus(text)
         background, foreground = Color3.fromRGB(75, 43, 36), Color3.fromRGB(255, 166, 120)
     elseif text == "HUNTING" then
         background, foreground = Color3.fromRGB(47, 53, 83), Color3.fromRGB(161, 181, 255)
+    elseif text == "SERVER HOP" or text == "HOPPING" then
+        background, foreground = Color3.fromRGB(54, 48, 86), Color3.fromRGB(185, 171, 255)
+    elseif text == "HOP FAILED" then
+        background, foreground = Color3.fromRGB(76, 43, 48), Color3.fromRGB(255, 151, 155)
     else
         background, foreground = Color3.fromRGB(43, 48, 62), Color3.fromRGB(170, 183, 205)
     end

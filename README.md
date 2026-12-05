@@ -56,6 +56,7 @@ The chase speed has been restored to the original values: maximum `320`, with th
 - The normal M1/register-hit attack continues with the currently equipped tool. For a Blox Fruit tool, the script also tries its `LeftClickRemote` M1 pattern; for Gun tools it additionally calls the tool's normal `Activate()` path on a 0.22-second throttle.
 - **V3** sends the game's `ActivateAbility` request every two seconds while enabled.
 - **V4** checks `RaceEnergy` and `RaceTransformed`, then calls the `Awakening` RemoteFunction when it is available. The character must have the required race state/energy.
+- **INSTINCT / Observation Haki** is enabled by default. While Auto Bounty is running, Night Bounty checks the local `KenActive` state and presses `E` at a 1.5-second retry interval only when Instinct is not active. The `INSTINCT ON/OFF` button controls this separately; turning it off does not press `E` and therefore does not intentionally deactivate an already-active Instinct.
 - **WATER** applies the Nidal Hub-style local `WaterBase-Plane` size change while enabled and restores the original size when disabled.
 
 ## Aim options

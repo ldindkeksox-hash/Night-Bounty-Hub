@@ -78,6 +78,7 @@ local Settings = {
     AimSkills = false,
     AimPrediction = false,
     AimFOV = 150,
+    Aim360 = false,
     AutoSoru = false,
     AutoFlee = true,
     ESP = false,
@@ -481,7 +482,7 @@ do
             if Alive() and self == mouse then
                 local part = AimController.TargetPart
                 local skillActive = IsSkillAimActive()
-                local m1Active = Settings.AimM1
+                local m1Active = Settings.AimM1 and AimController.LastAction == "m1r"
                 local allowed = part and part.Parent and (m1Active or skillActive)
 
                 if allowed then
@@ -500,41 +501,6 @@ do
         end
         if type(newcclosure) == "function" then wrapper = newcclosure(wrapper) end
         oldIndex = hookmetamethod(game, "__index", wrapper)
-        AimController.HookInstalled = true
-    end)
-
-    -- Some Blox Fruits skill remotes pass their aim point as a Vector3 argument.
-    -- Limit replacement to the short input window after a selected skill key.
-    pcall(function()
-        if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then return end
-        local oldNamecall
-        local wrapper = function(self, ...)
-            if Alive() and IsSkillAimActive() then
-                local method = getnamecallmethod()
-                local remoteName = tostring(self)
-                if (method == "FireServer" or method == "InvokeServer")
-                    and (remoteName == "RemoteEvent" or remoteName == "CommE" or remoteName == "RemoteFunction") then
-                    local part = AimController.TargetPart
-                    if part and part.Parent then
-                        local args = table.pack(...)
-                        local predictedPosition = GetAimPosition(part, true)
-                        local changed = false
-                        for index = 1, args.n do
-                            if typeof(args[index]) == "Vector3" then
-                                args[index] = predictedPosition
-                                changed = true
-                            end
-                        end
-                        if changed then
-                            return oldNamecall(self, table.unpack(args, 1, args.n))
-                        end
-                    end
-                end
-            end
-            return oldNamecall(self, ...)
-        end
-        if type(newcclosure) == "function" then wrapper = newcclosure(wrapper) end
-        oldNamecall = hookmetamethod(game, "__namecall", wrapper)
         AimController.HookInstalled = true
     end)
 

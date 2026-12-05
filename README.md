@@ -14,7 +14,9 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - Auto-equip preference for a selected weapon family (Melee by default).
 - Chase flight controller using `LinearVelocity` and anti-gravity force, plus temporary noclip restoration.
 - Optional PvP enable, Buso, Ken, V3, Soru, fast attack, skill-key input and low-health escape.
-- Server-browser-based hop helper with a region/player-count filter.
+- Server-browser hop with staggered parallel page scanning, one retry per failed page, random selection from matching servers, fallback filters when the preferred player/region range has no match, and a visited-server list to reduce repeat hops.
+- Hop execution is asynchronous so the UI does not freeze; bounty scanning pauses while a hop is in progress, and teleport-init failures/timeouts are surfaced in the HUD.
+- Auto-reexecution is queued with the repository's raw GitHub URL by default when the executor exposes `queue_on_teleport`, `queueonteleport`, `syn.queue_on_teleport` or `fluxus.queue_on_teleport`.
 - Start/Pause, Skip Target, Hop Server and Reset HUD controls.
 
 ## Load

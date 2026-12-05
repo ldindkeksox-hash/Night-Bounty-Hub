@@ -2152,6 +2152,7 @@ TrackConnection(teleportService.TeleportInitFailed:Connect(function(player, tele
     if player == LocalPlayer and HopInProgress then
         LastError = "Teleport failed: " .. tostring(errorMessage or teleportResult)
         LastStatus = "HOP FAILED"
+        if UpdateStatus then UpdateStatus("HOP FAILED") end
         HopInProgress = false
     end
 end))

@@ -1325,59 +1325,227 @@ local function TryAutoFlee()
     return true
 end
 
-local function PickServer()
+local HopInProgress = false
+local VisitedServerIds = type(ENV.__NightBountyVisitedServers) == "table"
+    and ENV.__NightBountyVisitedServers or {}
+ENV.__NightBountyVisitedServers = VisitedServerIds
+VisitedServerIds[game.JobId] = true
+
+local NIGHT_BOUNTY_RAW_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/Night-Bounty-Hub/main/NightBountyHub.lua"
+
+local function FetchServerList(timeout)
     local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-    if not browser then return nil end
+    if not browser or not browser:IsA("RemoteFunction") then
+        return nil, "Server browser remote unavailable"
+    end
+
     local servers = {}
-    for page = 1, 30 do
-        if not Alive() then return nil end
-        local ok, result = pcall(function() return browser:InvokeServer(page) end)
-        if ok and type(result) == "table" then
-            for jobId, info in pairs(result) do
-                if type(info) == "table" and jobId ~= game.JobId then
-                    local count = tonumber(info.Count) or 0
-                    local region = tostring(info.Region or "Unknown")
-                    local regionOk = Settings.ServerRegion == "Random"
-                        or string.find(string.lower(region), string.lower(Settings.ServerRegion), 1, true) ~= nil
-                    if count >= 1 and count <= Settings.ServerMaxPlayers and regionOk then
-                        table.insert(servers, { JobId = jobId, Count = count, Region = region, Bounty = tonumber(info.Bounty) or 0 })
+    local pending = 0
+    local completed = 0
+    local maxPages = 100
+
+    -- The in-game browser paginates by page number. Stagger requests in
+    -- parallel instead of yielding through 30 pages sequentially.
+    for page = 1, maxPages do
+        pending += 1
+        task.delay(page * 0.02, function()
+            local ok, result = pcall(function()
+                return browser:InvokeServer(page)
+            end)
+            if not ok then
+                task.wait(0.35)
+                ok, result = pcall(function()
+                    return browser:InvokeServer(page)
+                end)
+            end
+
+            if ok and type(result) == "table" then
+                for jobId, info in pairs(result) do
+                    if type(jobId) == "string" and type(info) == "table" then
+                        servers[jobId] = {
+                            JobId = jobId,
+                            Count = tonumber(info.Count) or 0,
+                            Region = tostring(info.Region or "Unknown"),
+                            Bounty = tonumber(info.Bounty) or 0,
+                        }
                     end
                 end
             end
-        end
-        task.wait(0.02)
+
+            completed += 1
+            pending -= 1
+        end)
     end
-    table.sort(servers, function(a, b) return a.Bounty > b.Bounty end)
-    return servers[1]
+
+    local deadline = os.clock() + (timeout or 20)
+    while pending > 0 and os.clock() < deadline do
+        task.wait(0.1)
+    end
+
+    if next(servers) == nil then
+        return nil, completed < maxPages and "Server list timed out or returned no pages" or "Server list is empty"
+    end
+    return servers
+end
+
+local function ServerMatchesRegion(info)
+    local wanted = tostring(Settings.ServerRegion or "Random")
+    if wanted == "" or string.lower(wanted) == "random" then return true end
+    return string.find(string.lower(tostring(info.Region or "")), string.lower(wanted), 1, true) ~= nil
+end
+
+local function CollectHopCandidates(servers, mode)
+    local candidates = {}
+    for jobId, info in pairs(servers or {}) do
+        local count = tonumber(info.Count) or 0
+        local notCurrent = jobId ~= game.JobId
+        local notVisited = not VisitedServerIds[jobId]
+        local regionOk = ServerMatchesRegion(info)
+        local playerOk = count >= 1 and count < 20
+
+        if notCurrent and notVisited and playerOk then
+            local match = false
+            if mode == "strict" then
+                match = regionOk and count <= Settings.ServerMaxPlayers
+            elseif mode == "region" then
+                match = regionOk
+            else
+                match = true
+            end
+            if match then
+                table.insert(candidates, info)
+            end
+        end
+    end
+    return candidates
+end
+
+local function PickServer(servers)
+    local candidates = CollectHopCandidates(servers, "strict")
+    if #candidates == 0 then candidates = CollectHopCandidates(servers, "region") end
+    if #candidates == 0 then candidates = CollectHopCandidates(servers, "any") end
+
+    -- If every visible server was already visited, start a fresh rotation
+    -- while still excluding the current server.
+    if #candidates == 0 then
+        table.clear(VisitedServerIds)
+        VisitedServerIds[game.JobId] = true
+        ENV.__NightBountyVisitedServers = VisitedServerIds
+        candidates = CollectHopCandidates(servers, "strict")
+        if #candidates == 0 then candidates = CollectHopCandidates(servers, "region") end
+        if #candidates == 0 then candidates = CollectHopCandidates(servers, "any") end
+    end
+
+    if #candidates == 0 then return nil end
+    return candidates[math.random(1, #candidates)]
+end
+
+local function QueueNightBountyReexecution()
+    local loaderUrl = tostring(ENV.NIGHT_BOUNTY_LOADER or NIGHT_BOUNTY_RAW_URL)
+    local source = "task.wait(5); loadstring(game:HttpGet("
+        .. string.format("%q", loaderUrl) .. "))()"
+
+    local queueFunctions = {
+        ENV.queue_on_teleport,
+        ENV.queueonteleport,
+        type(ENV.syn) == "table" and ENV.syn.queue_on_teleport or nil,
+        type(ENV.fluxus) == "table" and ENV.fluxus.queue_on_teleport or nil,
+    }
+
+    for _, queueFunction in ipairs(queueFunctions) do
+        if type(queueFunction) == "function" then
+            local ok = pcall(queueFunction, source)
+            if ok then return true end
+        end
+    end
+    return false
 end
 
 local function DoServerHop()
-    if os.clock() - LastHopAt < 12 then return false end
+    if HopInProgress or os.clock() - LastHopAt < 12 then return false end
     if IsBountyAtRisk() then
         LastStatus = "AT RISK"
-        return false
-    end
-    LastHopAt = os.clock()
-    LastStatus = "SERVER HOP"
-    ClearTarget(false)
-    local server = PickServer()
-    if not server then
-        LastError = "No matching server found"
-        LastStatus = "HOP FAILED"
+        LastError = "Hop blocked: bounty is at risk"
         return false
     end
 
     local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-    if not browser then return false end
-    if type(queue_on_teleport) == "function" and type(ENV.NIGHT_BOUNTY_LOADER) == "string" then
-        pcall(queue_on_teleport, "task.wait(5); loadstring(game:HttpGet(" .. string.format("%q", ENV.NIGHT_BOUNTY_LOADER) .. "))()")
-    end
-    local ok, err = pcall(function() browser:InvokeServer("teleport", server.JobId) end)
-    if not ok then
-        LastError = tostring(err)
+    if not browser or not browser:IsA("RemoteFunction") then
+        LastError = "Server browser remote unavailable"
         LastStatus = "HOP FAILED"
         return false
     end
+
+    HopInProgress = true
+    LastHopAt = os.clock()
+    LastStatus = "SERVER HOP"
+    LastError = nil
+    ClearTarget(false)
+
+    task.spawn(function()
+        local startJobId = game.JobId
+        local ok, servers, fetchError = pcall(FetchServerList, 20)
+        if not ok then
+            fetchError = tostring(servers)
+            servers = nil
+        end
+
+        if not Alive() then
+            HopInProgress = false
+            return
+        end
+        if IsBountyAtRisk() then
+            LastError = "Hop cancelled: bounty became at risk"
+            LastStatus = "AT RISK"
+            HopInProgress = false
+            return
+        end
+
+        local server = servers and PickServer(servers) or nil
+        if not server then
+            LastError = fetchError or "No eligible server found"
+            LastStatus = "HOP FAILED"
+            HopInProgress = false
+            return
+        end
+
+        -- Queue the loader before asking the in-game browser to teleport.
+        local queued = QueueNightBountyReexecution()
+        if not queued then
+            LastError = "Hop can continue, but this executor has no queue-on-teleport API"
+        end
+
+        if IsBountyAtRisk() then
+            LastError = "Hop cancelled: bounty became at risk"
+            LastStatus = "AT RISK"
+            HopInProgress = false
+            return
+        end
+
+        VisitedServerIds[server.JobId] = true
+        ENV.__NightBountyVisitedServers = VisitedServerIds
+
+        local teleportOk, teleportResult = pcall(function()
+            return browser:InvokeServer("teleport", server.JobId)
+        end)
+
+        if not teleportOk or teleportResult == false then
+            LastError = "Server teleport request failed: " .. tostring(teleportResult)
+            LastStatus = "HOP FAILED"
+            HopInProgress = false
+            return
+        end
+
+        LastStatus = "HOPPING"
+        task.delay(15, function()
+            if Alive() and game.JobId == startJobId and HopInProgress then
+                LastError = "Teleport did not start; try HOP again"
+                LastStatus = "HOP FAILED"
+                HopInProgress = false
+            end
+        end)
+    end)
+
     return true
 end
 

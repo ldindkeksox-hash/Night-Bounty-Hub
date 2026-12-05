@@ -1445,18 +1445,20 @@ local function QueueNightBountyReexecution()
     local source = "task.wait(5); loadstring(game:HttpGet("
         .. string.format("%q", loaderUrl) .. "))()"
 
-    local queueFunctions = {
-        ENV.queue_on_teleport,
-        ENV.queueonteleport,
-        type(ENV.syn) == "table" and ENV.syn.queue_on_teleport or nil,
-        type(ENV.fluxus) == "table" and ENV.fluxus.queue_on_teleport or nil,
-    }
+    local queueFunctions = {}
+    local function AddQueueFunction(candidate)
+        if type(candidate) == "function" then
+            table.insert(queueFunctions, candidate)
+        end
+    end
+    AddQueueFunction(ENV.queue_on_teleport)
+    AddQueueFunction(ENV.queueonteleport)
+    AddQueueFunction(type(ENV.syn) == "table" and ENV.syn.queue_on_teleport or nil)
+    AddQueueFunction(type(ENV.fluxus) == "table" and ENV.fluxus.queue_on_teleport or nil)
 
     for _, queueFunction in ipairs(queueFunctions) do
-        if type(queueFunction) == "function" then
-            local ok = pcall(queueFunction, source)
-            if ok then return true end
-        end
+        local ok = pcall(queueFunction, source)
+        if ok then return true end
     end
     return false
 end

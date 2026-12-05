@@ -79,7 +79,7 @@ local Settings = {
     TargetSkipSeconds = 30,
     MaxTargetDistance = 30000,
     MaxLevelGap = 700,
-    ChaseSpeed = 320,
+    ChaseSpeed = 380,
     AttackRange = 450,
     HoldWeapon = "Melee",
     AutoEquip = true,
@@ -817,7 +817,7 @@ local function UpdateChase()
     if velocity then
         if distance > 8 then
             -- Accelerate hard over long gaps, then soften the approach near the target.
-            local speed = math.clamp(80 + distance * 0.42, 80, Settings.ChaseSpeed)
+            local speed = math.clamp(90 + distance * 0.50, 90, Settings.ChaseSpeed)
             velocity.VectorVelocity = delta.Unit * speed
         else
             velocity.VectorVelocity = Vector3.zero

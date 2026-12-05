@@ -2127,6 +2127,15 @@ TrackConnection(LocalPlayer.CharacterAdded:Connect(function(character)
     end
 end))
 
+local teleportService = game:GetService("TeleportService")
+TrackConnection(teleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
+    if player == LocalPlayer and HopInProgress then
+        LastError = "Teleport failed: " .. tostring(errorMessage or teleportResult)
+        LastStatus = "HOP FAILED"
+        HopInProgress = false
+    end
+end))
+
 local commE = GetCommE()
 if commE then
     TrackConnection(commE.OnClientEvent:Connect(function(kind, inCombat, noRisk)

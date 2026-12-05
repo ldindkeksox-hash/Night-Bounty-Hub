@@ -89,6 +89,7 @@ local Settings = {
     MaxLevelGap = 700,
     ChaseSpeed = 320,
     AttackRange = 450,
+    M1Interval = 0.65,
     HoldWeapon = "Melee",
     AutoEquip = true,
     ServerRegion = "Random",
@@ -122,6 +123,7 @@ local LastV4At = 0
 local LastSoruAt = 0
 local LastSkillAt = 0
 local LastGunM1At = 0
+local LastM1At = 0
 local SkillCycleIndex = 1
 local WalkOnWaterThread = nil
 local WalkOnWaterPlane = nil
@@ -505,7 +507,7 @@ do
         AimController.HookInstalled = true
     end)
 
-    TrackConnection(RunService.RenderStepped:Connect(function()
+    TrackConnection(RunService.RenderStepped:Connect(function(deltaTime)
         local enabled = Settings.AimM1 or Settings.AimSkills
         if not enabled then
             AimController.TargetPart = nil
@@ -518,6 +520,17 @@ do
         if os.clock() - AimController.LastScanAt >= 0.06 then
             AimController.LastScanAt = os.clock()
             AimController.TargetPart = FindAimTarget()
+        end
+
+        -- Aim at Night Bounty's selected target rather than a nearby player
+        -- under the cursor. The spectator camera already frames that target.
+        local aimPart = AimController.TargetPart
+        local camera = Workspace.CurrentCamera
+        if aimPart and aimPart.Parent and camera and not CameraController.Active then
+            local aimPosition = GetAimPosition(aimPart, IsSkillAimActive())
+            local desired = CFrame.lookAt(camera.CFrame.Position, aimPosition)
+            local alpha = 1 - math.exp(-14 * math.max(deltaTime, 0))
+            camera.CFrame = camera.CFrame:Lerp(desired, alpha)
         end
 
         local circle = AimController.FOVCircle
@@ -1112,6 +1125,8 @@ end
 
 local function TryFastAttack()
     if not Settings.AutoAttack or not CurrentTarget then return end
+    -- The chase loop runs frequently; throttle M1 to avoid rapid-fire punches.
+    if os.clock() - LastM1At < Settings.M1Interval then return end
     local character = GetCharacter(LocalPlayer)
     local myRoot = GetRoot(LocalPlayer)
     local targetCharacter = GetCharacter(CurrentTarget)
@@ -1124,6 +1139,7 @@ local function TryFastAttack()
 
     local equipped = GetEquippedTool()
     if not equipped and not character:FindFirstChild("EquippedWeapon") then return end
+    LastM1At = os.clock()
 
     -- Nidal Hub's fruit-M1 pattern, narrowed to the currently selected bounty target.
     if equipped and equipped.ToolTip == "Blox Fruit" then

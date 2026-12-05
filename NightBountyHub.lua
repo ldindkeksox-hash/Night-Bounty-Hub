@@ -1347,15 +1347,16 @@ local function FetchServerList(timeout)
     -- The in-game browser paginates by page number. Stagger requests in
     -- parallel instead of yielding through 30 pages sequentially.
     for page = 1, maxPages do
+        local pageNumber = page
         pending += 1
-        task.delay(page * 0.02, function()
+        task.delay(pageNumber * 0.02, function()
             local ok, result = pcall(function()
-                return browser:InvokeServer(page)
+                return browser:InvokeServer(pageNumber)
             end)
             if not ok then
                 task.wait(0.35)
                 ok, result = pcall(function()
-                    return browser:InvokeServer(page)
+                    return browser:InvokeServer(pageNumber)
                 end)
             end
 
@@ -2150,6 +2151,11 @@ TrackThread(task.spawn(function()
     while Alive() do
         task.wait(0.1)
         local ok, err = pcall(function()
+            if HopInProgress then
+                if Settings.AutoBounty then UpdateStatus("SERVER HOP") end
+                return
+            end
+
             if not Settings.AutoBounty then
                 if CurrentTarget then ClearTarget(false) end
                 UpdateStatus("IDLE")

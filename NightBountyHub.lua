@@ -1077,7 +1077,7 @@ local TotalValue = MakeLabel(SessionCard, "Total bounty  —", UDim2.fromOffset(
 local SeaValue = MakeLabel(SessionCard, GetSeaName() .. "  ·  " .. LocalPlayer.Name, UDim2.fromOffset(12, 124), UDim2.fromOffset(210, 14), Enum.Font.Gotham, 9, Color3.fromRGB(115, 135, 166))
 
 MakeLabel(TargetCard, "TARGET", UDim2.fromOffset(12, 8), UDim2.fromOffset(100, 14), Enum.Font.GothamBold, 9, Color3.fromRGB(120, 139, 171))
-local TargetName = MakeLabel(TargetCard, "Searching for a player…", UDim2.fromOffset(158, 22), Enum.Font.GothamBold, 14, Color3.fromRGB(242, 246, 255))
+local TargetName = MakeLabel(TargetCard, "Searching for a player…", UDim2.fromOffset(158, 22), UDim2.fromOffset(158, 22), Enum.Font.GothamBold, 14, Color3.fromRGB(242, 246, 255))
 local TargetLevel = MakeLabel(TargetCard, "Level —  ·  Sea —", UDim2.fromOffset(12, 49), UDim2.fromOffset(158, 15), Enum.Font.Gotham, 9, Color3.fromRGB(133, 149, 177))
 local TargetDistance = MakeLabel(TargetCard, "Distance  —", UDim2.fromOffset(12, 70), UDim2.fromOffset(158, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(205, 216, 236))
 local TargetBounty = MakeLabel(TargetCard, "Bounty  —", UDim2.fromOffset(12, 89), UDim2.fromOffset(158, 15), Enum.Font.Gotham, 9, Color3.fromRGB(182, 195, 220))

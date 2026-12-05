@@ -1032,6 +1032,7 @@ end
 
 TrackThread(task.spawn(function()
     while Alive() do
+        if Settings.AutoBounty and Settings.AutoKen then SafeCall(TryAutoKen) end
         if Settings.AutoV3 then SafeCall(TryAutoV3) end
         if Settings.AutoV4 then SafeCall(TryAutoV4) end
         task.wait(0.5)
@@ -1287,7 +1288,6 @@ local function UpdateChase()
 
     TryEnablePVP()
     TryEnableHaki()
-    TryAutoKen()
     TryAutoV3()
     TryAutoSoru()
     TryFastAttack()
@@ -1418,7 +1418,7 @@ local Panel = New("Frame", Screen, {
     Name = "Panel",
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromOffset(520, 328),
+    Size = UDim2.fromOffset(520, 356),
     BackgroundColor3 = Color3.fromRGB(12, 16, 27),
     BackgroundTransparency = 0.04,
     BorderSizePixel = 0,
@@ -1646,8 +1646,16 @@ local AimM1Button = MakeOptionButton("AimM1", "M1 AIM OFF", 266, 65, Color3.from
 local AimSkillsButton = MakeOptionButton("AimSkills", "SKILL AIM OFF", 336, 68, Color3.fromRGB(112, 58, 68))
 local PredictionButton = MakeOptionButton("AimPrediction", "PRED OFF", 409, 58, Color3.fromRGB(60, 77, 123))
 
-local Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 283), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
-local ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 303), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
+local KenRow = New("Frame", Panel, {
+    BackgroundTransparency = 1,
+    Position = UDim2.fromOffset(16, 279),
+    Size = UDim2.new(1, -32, 0, 30),
+})
+local KenButton = MakeOptionButton("AutoKen", "INSTINCT ON", 0, 110, Color3.fromRGB(37, 116, 105))
+KenButton.Parent = KenRow
+
+local Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 315), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
+local ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 335), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
 
 -- Drag support for the compact overlay.
 do
@@ -1679,7 +1687,7 @@ end
 
 
 -- Refined micro-interactions: hover lift, press feedback and a soft panel entrance.
-for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton }) do
+for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton, KenButton }) do
     local baseSize = button.Size
     local baseColor = button.BackgroundColor3
     TrackConnection(button.MouseEnter:Connect(function()
@@ -1820,11 +1828,14 @@ local function UpdateHUD()
     AimSkillsButton.BackgroundColor3 = Settings.AimSkills and Color3.fromRGB(139, 66, 85) or Color3.fromRGB(54, 65, 83)
     PredictionButton.Text = Settings.AimPrediction and "PRED ON" or "PRED OFF"
     PredictionButton.BackgroundColor3 = Settings.AimPrediction and Color3.fromRGB(73, 101, 160) or Color3.fromRGB(54, 65, 83)
+    KenButton.Text = Settings.AutoKen and "INSTINCT ON" or "INSTINCT OFF"
+    KenButton.BackgroundColor3 = Settings.AutoKen and Color3.fromRGB(37, 116, 105) or Color3.fromRGB(54, 65, 83)
 
     Footer.Text = "ATTACK  " .. (Settings.AutoAttack and "ON" or "OFF")
         .. "  ·  ALL SKILLS  " .. (Settings.AutoSkills and "ON" or "OFF")
         .. "  ·  V3  " .. (Settings.AutoV3 and "ON" or "OFF")
         .. "  ·  V4  " .. (Settings.AutoV4 and "ON" or "OFF")
+        .. "  ·  INSTINCT  " .. (Settings.AutoKen and "ON" or "OFF")
     if LastError then
         ErrorLabel.Text = tostring(LastError):sub(1, 90)
     else
@@ -1891,6 +1902,15 @@ end))
 
 TrackConnection(PredictionButton.MouseButton1Click:Connect(function()
     Settings.AimPrediction = not Settings.AimPrediction
+    UpdateHUD()
+end))
+
+TrackConnection(KenButton.MouseButton1Click:Connect(function()
+    Settings.AutoKen = not Settings.AutoKen
+    if not Settings.AutoKen then
+        -- Do not press E on disable: it would turn an already active Instinct off.
+        LastKenAt = os.clock()
+    end
     UpdateHUD()
 end))
 

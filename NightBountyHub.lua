@@ -63,6 +63,8 @@ end
 
 local Settings = {
     AutoBounty = false,
+    SpectateTarget = true,
+    GravityTP = true,
     AutoAttack = true,
     AutoSkills = true,
     AutoPVP = true,
@@ -77,7 +79,7 @@ local Settings = {
     TargetSkipSeconds = 30,
     MaxTargetDistance = 30000,
     MaxLevelGap = 700,
-    ChaseSpeed = 250,
+    ChaseSpeed = 320,
     AttackRange = 450,
     HoldWeapon = "Melee",
     AutoEquip = true,
@@ -96,6 +98,9 @@ local Stats = {
 }
 
 local CurrentTarget = nil
+local GravityTeleportBusy = false
+local GravityTeleportLastAt = 0
+local GravityTeleportToken = 0
 local TargetLockedAt = 0
 local TargetSkipUntil = {}
 local LastTargetScan = 0
@@ -111,6 +116,22 @@ local CombatRisk = false
 local InCombat = false
 local LastStatus = "IDLE"
 local LastError = nil
+
+-- Cinematic target camera: the local character keeps chasing while the camera
+-- smoothly locks onto the selected player and tracks their movement.
+local CameraController = {
+    Active = false,
+    Target = nil,
+    Saved = nil,
+    TransitionFrom = nil,
+    TransitionStarted = 0,
+    TransitionDuration = 0.82,
+    OriginalFOV = nil,
+}
+local AnimateTargetLock = nil
+local LoadTargetPortrait = nil
+local TargetCardReset = nil
+
 
 local function GetCharacter(player)
     return player and player.Character
@@ -251,6 +272,117 @@ local function GetTargetDistance(player)
     return (targetRoot.Position - myRoot.Position).Magnitude
 end
 
+local function GetSpectateCameraGoal(player)
+    local root = GetRoot(player)
+    if not root then return nil, nil end
+
+    local velocity = root.AssemblyLinearVelocity
+    local focusPosition = root.Position + velocity * 0.055 + Vector3.new(0, 2.8, 0)
+    -- Rear three-quarter angle: keeps the target's body visible and leaves
+    -- enough space around them for the target-lock transition.
+    local cameraPosition = root.CFrame:PointToWorldSpace(Vector3.new(11, 7, 17))
+    local goal = CFrame.lookAt(cameraPosition, focusPosition, Vector3.new(0, 1, 0))
+    return goal, focusPosition
+end
+
+local function StartTargetSpectate(player)
+    if not Settings.SpectateTarget or not player then return end
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+
+    if not CameraController.Saved then
+        CameraController.Saved = {
+            Type = camera.CameraType,
+            Subject = camera.CameraSubject,
+            CFrame = camera.CFrame,
+            FieldOfView = camera.FieldOfView,
+        }
+        CameraController.OriginalFOV = camera.FieldOfView
+    end
+
+    CameraController.Target = player
+    CameraController.Active = true
+    CameraController.TransitionFrom = camera.CFrame
+    CameraController.TransitionStarted = os.clock()
+    CameraController.TransitionDuration = 0.82
+    camera.CameraType = Enum.CameraType.Scriptable
+end
+
+local function StopTargetSpectate()
+    if not CameraController.Active and not CameraController.Saved then return end
+    CameraController.Active = false
+    CameraController.Target = nil
+    CameraController.TransitionFrom = nil
+    CameraController.TransitionStarted = 0
+
+    local camera = Workspace.CurrentCamera
+    local saved = CameraController.Saved
+    if camera then
+        local localHumanoid = GetHumanoid(LocalPlayer)
+        local subject = saved and saved.Subject
+        if not (subject and subject.Parent) then subject = localHumanoid end
+        pcall(function()
+            if subject then camera.CameraSubject = subject end
+            camera.CameraType = (saved and saved.Type) or Enum.CameraType.Custom
+            if saved and saved.Type == Enum.CameraType.Scriptable then
+                camera.CFrame = saved.CFrame
+            end
+            camera.FieldOfView = (saved and saved.FieldOfView) or 70
+        end)
+    end
+    CameraController.Saved = nil
+    CameraController.OriginalFOV = nil
+end
+
+local function StepTargetSpectate(deltaTime)
+    if not CameraController.Active then return end
+    if not Settings.SpectateTarget then
+        StopTargetSpectate()
+        return
+    end
+
+    local target = CameraController.Target
+    local humanoid = GetHumanoid(target)
+    local goal, focusPosition = GetSpectateCameraGoal(target)
+    if not goal or not humanoid or humanoid.Health <= 0 then
+        StopTargetSpectate()
+        return
+    end
+
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    camera.CameraType = Enum.CameraType.Scriptable
+    camera.Focus = CFrame.new(focusPosition)
+
+    if CameraController.TransitionFrom then
+        local elapsed = os.clock() - CameraController.TransitionStarted
+        local alpha = math.clamp(elapsed / CameraController.TransitionDuration, 0, 1)
+        local eased = 1 - (1 - alpha) ^ 3
+        camera.CFrame = CameraController.TransitionFrom:Lerp(goal, eased)
+        local baseFov = CameraController.OriginalFOV or 70
+        camera.FieldOfView = baseFov - math.sin(alpha * math.pi) * 7
+        if alpha >= 1 then
+            CameraController.TransitionFrom = nil
+            camera.CFrame = goal
+            camera.FieldOfView = baseFov
+        end
+    else
+        local blend = 1 - math.exp(-10 * math.max(deltaTime, 0))
+        camera.CFrame = camera.CFrame:Lerp(goal, blend)
+        camera.FieldOfView = CameraController.OriginalFOV or 70
+    end
+end
+
+TrackConnection(RunService.RenderStepped:Connect(function(deltaTime)
+    if CameraController.Active then
+        local ok, err = pcall(StepTargetSpectate, deltaTime)
+        if not ok then
+            LastError = "Camera: " .. tostring(err)
+            StopTargetSpectate()
+        end
+    end
+end))
+
 local function SelectNearestTarget()
     local nearest, nearestDistance = nil, math.huge
     local now = os.clock()
@@ -359,11 +491,126 @@ local function StopMovement()
     if humanoid then pcall(function() humanoid.AutoRotate = true end) end
 end
 
+local function FindGravityFruitTool()
+    local containers = { LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }
+    for _, container in ipairs(containers) do
+        if container then
+            for _, tool in ipairs(container:GetChildren()) do
+                if tool:IsA("Tool") and tool.ToolTip == "Blox Fruit"
+                    and string.find(string.lower(tool.Name), "gravity", 1, true)
+                    and tool:FindFirstChild("InFlight") then
+                    return tool
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function InvokeGravitySkill(humanoid, ...)
+    if not humanoid or not humanoid.Parent then return 0 end
+    local args = table.pack(...)
+    local remotes = {}
+    for _, child in ipairs(humanoid:GetChildren()) do
+        if child:IsA("RemoteFunction") and child.Name == "" then
+            remotes[#remotes + 1] = child
+        end
+    end
+    for _, remote in ipairs(remotes) do
+        task.spawn(function()
+            pcall(function() remote:InvokeServer(table.unpack(args, 1, args.n)) end)
+        end)
+    end
+    return #remotes
+end
+
+local function StartGravityRushIfNeeded()
+    if not Settings.GravityTP or GravityTeleportBusy or not CurrentTarget then return false end
+    if os.clock() - GravityTeleportLastAt < 4 then return false end
+
+    local targetPlayer = CurrentTarget
+    local targetRoot = GetRoot(targetPlayer)
+    local myCharacter = GetCharacter(LocalPlayer)
+    local myRoot = GetRoot(LocalPlayer)
+    local humanoid = GetHumanoid(LocalPlayer)
+    local fruit = FindGravityFruitTool()
+    if not (targetRoot and myRoot and humanoid and humanoid.Health > 0 and fruit) then return false end
+
+    local distance = (targetRoot.Position - myRoot.Position).Magnitude
+    if distance <= 1000 then return false end
+
+    GravityTeleportBusy = true
+    GravityTeleportLastAt = os.clock()
+    GravityTeleportToken += 1
+    local token = GravityTeleportToken
+    local previousTool = myCharacter and myCharacter:FindFirstChildOfClass("Tool")
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local destination = targetRoot.Position + Vector3.new(0, 3, 0)
+    StopMovement()
+
+    TrackThread(task.spawn(function()
+        local ok, err = pcall(function()
+            if fruit.Parent ~= myCharacter then
+                humanoid:EquipTool(fruit)
+                task.wait(0.12)
+            end
+            if not (fruit.Parent == LocalPlayer.Character and fruit:FindFirstChild("InFlight")) then
+                error("Gravity fruit could not be equipped")
+            end
+            if CurrentTarget ~= targetPlayer or not targetPlayer.Parent then return end
+
+            -- Start the fruit's own long-range F movement. The camera controller
+            -- stays attached to the target while the local character travels.
+            local remoteCount = InvokeGravitySkill(humanoid, "F", true, CFrame.new(destination), destination, true)
+            if remoteCount == 0 then
+                local key = Enum.KeyCode.F
+                VirtualInputManager:SendKeyEvent(true, key, false, game)
+                task.wait(0.09)
+                VirtualInputManager:SendKeyEvent(false, key, false, game)
+            end
+
+            local flightFlag = fruit:FindFirstChild("InFlight")
+            local startDeadline = os.clock() + 2.8
+            while Alive() and token == GravityTeleportToken and CurrentTarget == targetPlayer
+                and flightFlag and not flightFlag.Value and os.clock() < startDeadline do
+                task.wait(0.05)
+            end
+
+            if flightFlag and flightFlag.Value then
+                local endDeadline = os.clock() + 3.5
+                while Alive() and token == GravityTeleportToken and CurrentTarget == targetPlayer
+                    and fruit.Parent == LocalPlayer.Character and flightFlag.Value and os.clock() < endDeadline do
+                    local currentRoot = GetRoot(LocalPlayer)
+                    if currentRoot then InvokeGravitySkill(humanoid, "F", currentRoot.CFrame) end
+                    task.wait(0.2)
+                end
+                -- If the target was skipped or lost mid-flight, ask the fruit to release.
+                if flightFlag.Value then
+                    local currentRoot = GetRoot(LocalPlayer)
+                    if currentRoot then InvokeGravitySkill(humanoid, "F", currentRoot.CFrame) end
+                end
+            end
+        end)
+
+        if not ok then
+            LastError = "Gravity F rush: " .. tostring(err)
+        end
+        if previousTool and backpack and previousTool.Parent == backpack and humanoid.Parent then
+            pcall(function() humanoid:EquipTool(previousTool) end)
+        end
+        GravityTeleportBusy = false
+    end))
+    return true
+end
+
 local function SetTarget(player)
     CurrentTarget = player
     TargetLockedAt = os.clock()
     Stats.LastTargetName = player and player.Name or "—"
     TargetSkipUntil[player] = nil
+    if Settings.SpectateTarget then StartTargetSpectate(player) end
+    if LoadTargetPortrait then LoadTargetPortrait(player) end
+    if AnimateTargetLock then AnimateTargetLock(player) end
 end
 
 local function ClearTarget(countAsKill)
@@ -372,6 +619,8 @@ local function ClearTarget(countAsKill)
     end
     CurrentTarget = nil
     Stats.LastTargetName = "—"
+    StopTargetSpectate()
+    if TargetCardReset then TargetCardReset() end
     StopMovement()
 end
 
@@ -549,6 +798,9 @@ local function UpdateChase()
         return
     end
 
+    if GravityTeleportBusy then return end
+    if StartGravityRushIfNeeded() then return end
+
     ApplyNoclip(GetCharacter(LocalPlayer))
     if not EnsureFlight(myRoot) then return end
 
@@ -564,7 +816,8 @@ local function UpdateChase()
     local velocity = Runtime.Flight.Velocity
     if velocity then
         if distance > 8 then
-            local speed = math.clamp(distance * 1.3, 55, Settings.ChaseSpeed)
+            -- Accelerate hard over long gaps, then soften the approach near the target.
+            local speed = math.clamp(80 + distance * 0.42, 80, Settings.ChaseSpeed)
             velocity.VectorVelocity = delta.Unit * speed
         else
             velocity.VectorVelocity = Vector3.zero
@@ -716,14 +969,34 @@ local Panel = New("Frame", Screen, {
     BorderSizePixel = 0,
 })
 New("UICorner", Panel, { CornerRadius = UDim.new(0, 16) })
-New("UIStroke", Panel, { Color = Color3.fromRGB(75, 96, 130), Transparency = 0.25, Thickness = 1.2 })
-New("UIGradient", Panel, {
+local PanelStroke = New("UIStroke", Panel, { Color = Color3.fromRGB(82, 112, 166), Transparency = 0.18, Thickness = 1.25 })
+local PanelGradient = New("UIGradient", Panel, {
     Rotation = 25,
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(23, 28, 48)),
         ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 15, 25)),
     }),
 })
+
+local PanelScale = New("UIScale", Panel, { Scale = 0.94 })
+local AccentLine = New("Frame", Panel, {
+    Name = "AccentLine",
+    Position = UDim2.fromOffset(16, 44),
+    Size = UDim2.new(1, -32, 0, 2),
+    BackgroundColor3 = Color3.fromRGB(80, 120, 255),
+    BorderSizePixel = 0,
+})
+New("UICorner", AccentLine, { CornerRadius = UDim.new(1, 0) })
+local AccentGradient = New("UIGradient", AccentLine, {
+    Rotation = 0,
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(117, 91, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(40, 211, 231)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(117, 91, 255)),
+    }),
+})
+local AccentSweep = TweenService:Create(AccentGradient, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 })
+AccentSweep:Play()
 
 local Top = New("Frame", Panel, {
     Name = "Top",
@@ -763,6 +1036,7 @@ local StatusPill = New("TextLabel", Top, {
     TextSize = 10,
 })
 New("UICorner", StatusPill, { CornerRadius = UDim.new(1, 0) })
+local StatusPillScale = New("UIScale", StatusPill, { Scale = 1 })
 
 local function MakeCard(name, position, size)
     local card = New("Frame", Panel, {
@@ -803,13 +1077,13 @@ local TotalValue = MakeLabel(SessionCard, "Total bounty  —", UDim2.fromOffset(
 local SeaValue = MakeLabel(SessionCard, GetSeaName() .. "  ·  " .. LocalPlayer.Name, UDim2.fromOffset(12, 124), UDim2.fromOffset(210, 14), Enum.Font.Gotham, 9, Color3.fromRGB(115, 135, 166))
 
 MakeLabel(TargetCard, "TARGET", UDim2.fromOffset(12, 8), UDim2.fromOffset(100, 14), Enum.Font.GothamBold, 9, Color3.fromRGB(120, 139, 171))
-local TargetName = MakeLabel(TargetCard, "Searching for a player…", UDim2.fromOffset(12, 25), UDim2.fromOffset(210, 22), Enum.Font.GothamBold, 15, Color3.fromRGB(242, 246, 255))
-local TargetLevel = MakeLabel(TargetCard, "Level —  ·  Sea —", UDim2.fromOffset(12, 49), UDim2.fromOffset(210, 15), Enum.Font.Gotham, 10, Color3.fromRGB(133, 149, 177))
-local TargetDistance = MakeLabel(TargetCard, "Distance  —", UDim2.fromOffset(12, 70), UDim2.fromOffset(210, 16), Enum.Font.GothamMedium, 11, Color3.fromRGB(205, 216, 236))
-local TargetBounty = MakeLabel(TargetCard, "Bounty  —", UDim2.fromOffset(12, 89), UDim2.fromOffset(210, 15), Enum.Font.Gotham, 10, Color3.fromRGB(182, 195, 220))
+local TargetName = MakeLabel(TargetCard, "Searching for a player…", UDim2.fromOffset(158, 22), Enum.Font.GothamBold, 14, Color3.fromRGB(242, 246, 255))
+local TargetLevel = MakeLabel(TargetCard, "Level —  ·  Sea —", UDim2.fromOffset(12, 49), UDim2.fromOffset(158, 15), Enum.Font.Gotham, 9, Color3.fromRGB(133, 149, 177))
+local TargetDistance = MakeLabel(TargetCard, "Distance  —", UDim2.fromOffset(12, 70), UDim2.fromOffset(158, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(205, 216, 236))
+local TargetBounty = MakeLabel(TargetCard, "Bounty  —", UDim2.fromOffset(12, 89), UDim2.fromOffset(158, 15), Enum.Font.Gotham, 9, Color3.fromRGB(182, 195, 220))
 local TargetHealthBack = New("Frame", TargetCard, {
     Position = UDim2.fromOffset(12, 116),
-    Size = UDim2.fromOffset(210, 7),
+    Size = UDim2.fromOffset(158, 7),
     BackgroundColor3 = Color3.fromRGB(42, 51, 68),
     BorderSizePixel = 0,
 })
@@ -820,7 +1094,44 @@ local TargetHealthFill = New("Frame", TargetHealthBack, {
     BorderSizePixel = 0,
 })
 New("UICorner", TargetHealthFill, { CornerRadius = UDim.new(1, 0) })
-local TargetHealthText = MakeLabel(TargetCard, "Health  —", UDim2.fromOffset(12, 126), UDim2.fromOffset(210, 12), Enum.Font.Gotham, 9, Color3.fromRGB(137, 154, 183))
+local TargetHealthText = MakeLabel(TargetCard, "Health  —", UDim2.fromOffset(12, 126), UDim2.fromOffset(158, 12), Enum.Font.Gotham, 9, Color3.fromRGB(137, 154, 183))
+local TargetCardScale = New("UIScale", TargetCard, { Scale = 1 })
+local TargetCardGlow = New("UIStroke", TargetCard, { Color = Color3.fromRGB(61, 190, 225), Transparency = 0.72, Thickness = 1.1 })
+local TargetAvatarRing = New("Frame", TargetCard, {
+    Name = "TargetAvatarRing",
+    Position = UDim2.fromOffset(178, 31),
+    Size = UDim2.fromOffset(48, 48),
+    BackgroundColor3 = Color3.fromRGB(17, 26, 42),
+    BorderSizePixel = 0,
+})
+New("UICorner", TargetAvatarRing, { CornerRadius = UDim.new(1, 0) })
+local TargetAvatarRingStroke = New("UIStroke", TargetAvatarRing, { Color = Color3.fromRGB(72, 196, 224), Transparency = 0.28, Thickness = 1.5 })
+local TargetAvatar = New("ImageLabel", TargetAvatarRing, {
+    Name = "Portrait",
+    Position = UDim2.fromOffset(4, 4),
+    Size = UDim2.fromOffset(40, 40),
+    BackgroundColor3 = Color3.fromRGB(30, 39, 57),
+    BorderSizePixel = 0,
+    Image = "rbxasset://textures/ui/GuiImagePlaceholder.png",
+    ScaleType = Enum.ScaleType.Crop,
+})
+New("UICorner", TargetAvatar, { CornerRadius = UDim.new(1, 0) })
+local TargetLockLabel = MakeLabel(TargetCard, "TARGET LOCKED", UDim2.fromOffset(176, 84), UDim2.fromOffset(54, 13), Enum.Font.GothamBold, 7, Color3.fromRGB(91, 225, 209), Enum.TextXAlignment.Center)
+TargetLockLabel.Visible = false
+local GravityButton = New("TextButton", TargetCard, {
+    Name = "GravityRushToggle",
+    Position = UDim2.fromOffset(176, 104),
+    Size = UDim2.fromOffset(56, 23),
+    BackgroundColor3 = Color3.fromRGB(49, 96, 123),
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    Font = Enum.Font.GothamBold,
+    Text = "G-TP ON",
+    TextColor3 = Color3.fromRGB(223, 245, 255),
+    TextSize = 8,
+})
+New("UICorner", GravityButton, { CornerRadius = UDim.new(0, 7) })
+New("UIStroke", GravityButton, { Color = Color3.fromRGB(91, 186, 218), Transparency = 0.5, Thickness = 1 })
 
 local ButtonRow = New("Frame", Panel, {
     BackgroundTransparency = 1,
@@ -843,12 +1154,13 @@ local function MakeButton(name, text, x, width, color)
     New("UICorner", button, { CornerRadius = UDim.new(0, 8) })
     return button
 end
-local StartButton = MakeButton("Start", "▶  START", 0, 100, Color3.fromRGB(49, 135, 101))
-local SkipButton = MakeButton("Skip", "SKIP TARGET", 108, 102, Color3.fromRGB(54, 72, 105))
-local HopButton = MakeButton("Hop", "HOP SERVER", 218, 102, Color3.fromRGB(82, 71, 135))
-local ResetButton = MakeButton("Reset", "RESET", 328, 100, Color3.fromRGB(89, 61, 76))
+local StartButton = MakeButton("Start", "▶  START", 0, 96, Color3.fromRGB(49, 135, 101))
+local SkipButton = MakeButton("Skip", "SKIP TARGET", 104, 92, Color3.fromRGB(54, 72, 105))
+local CameraButton = MakeButton("Camera", "VIEW  ON", 204, 82, Color3.fromRGB(42, 105, 135))
+local HopButton = MakeButton("Hop", "HOP SERVER", 294, 90, Color3.fromRGB(82, 71, 135))
+local ResetButton = MakeButton("Reset", "RESET", 392, 96, Color3.fromRGB(89, 61, 76))
 
-local Footer = MakeLabel(Panel, "AUTO ATTACK  ON   ·   SKILLS  ON   ·   HAKI  ON   ·   FLEE  ON", UDim2.fromOffset(17, 249), UDim2.new(1, -34, 0, 18), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
+local Footer = MakeLabel(Panel, "AUTO ATTACK  ON   ·   SKILLS  ON   ·   HAKI  ON   ·   SPECTATE  ON", UDim2.fromOffset(17, 249), UDim2.new(1, -34, 0, 18), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
 local ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 268), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
 
 -- Drag support for the compact overlay.
@@ -879,22 +1191,99 @@ do
     end))
 end
 
+
+-- Refined micro-interactions: hover lift, press feedback and a soft panel entrance.
+for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton }) do
+    local baseSize = button.Size
+    local baseColor = button.BackgroundColor3
+    TrackConnection(button.MouseEnter:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = UDim2.fromOffset(baseSize.X.Offset, baseSize.Y.Offset + 2),
+            BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.10),
+        }):Play()
+    end))
+    TrackConnection(button.MouseLeave:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = baseSize, BackgroundColor3 = baseColor,
+        }):Play()
+    end))
+    TrackConnection(button.MouseButton1Down:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = UDim2.fromOffset(baseSize.X.Offset - 3, baseSize.Y.Offset - 1),
+        }):Play()
+    end))
+    TrackConnection(button.MouseButton1Up:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = baseSize }):Play()
+    end))
+end
+
+Panel.Position = UDim2.fromScale(0.5, 0.535)
+local PanelIntro = TweenService:Create(Panel, TweenInfo.new(0.48, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0.5, 0.5) })
+local PanelScaleIntro = TweenService:Create(PanelScale, TweenInfo.new(0.48, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+PanelIntro:Play()
+PanelScaleIntro:Play()
+TweenService:Create(PanelStroke, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.18 }):Play()
+
 local function UpdateStatus(text)
+    if StatusPill.Text == "●  " .. text then return end
     LastStatus = text
     StatusPill.Text = "●  " .. text
+    local background, foreground
     if text == "CHASING" then
-        StatusPill.BackgroundColor3 = Color3.fromRGB(24, 53, 46)
-        StatusPill.TextColor3 = Color3.fromRGB(108, 232, 179)
+        background, foreground = Color3.fromRGB(24, 53, 46), Color3.fromRGB(108, 232, 179)
     elseif text == "AT RISK" or text == "FLEEING" then
-        StatusPill.BackgroundColor3 = Color3.fromRGB(75, 43, 36)
-        StatusPill.TextColor3 = Color3.fromRGB(255, 166, 120)
+        background, foreground = Color3.fromRGB(75, 43, 36), Color3.fromRGB(255, 166, 120)
     elseif text == "HUNTING" then
-        StatusPill.BackgroundColor3 = Color3.fromRGB(47, 53, 83)
-        StatusPill.TextColor3 = Color3.fromRGB(161, 181, 255)
+        background, foreground = Color3.fromRGB(47, 53, 83), Color3.fromRGB(161, 181, 255)
     else
-        StatusPill.BackgroundColor3 = Color3.fromRGB(43, 48, 62)
-        StatusPill.TextColor3 = Color3.fromRGB(170, 183, 205)
+        background, foreground = Color3.fromRGB(43, 48, 62), Color3.fromRGB(170, 183, 205)
     end
+    TweenService:Create(StatusPill, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        BackgroundColor3 = background, TextColor3 = foreground,
+    }):Play()
+    StatusPillScale.Scale = 0.88
+    TweenService:Create(StatusPillScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+
+LoadTargetPortrait = function(player)
+    TargetAvatar.Image = "rbxasset://textures/ui/GuiImagePlaceholder.png"
+    local expectedPlayer = player
+    TrackThread(task.spawn(function()
+        local ok, image = pcall(function()
+            return Players:GetUserThumbnailAsync(expectedPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+        end)
+        if ok and image and CurrentTarget == expectedPlayer and TargetAvatar and TargetAvatar.Parent then
+            TargetAvatar.Image = image
+        end
+    end))
+end
+
+AnimateTargetLock = function(player)
+    TargetLockLabel.Visible = true
+    TargetLockLabel.Text = "LOCKED"
+    TargetCardScale.Scale = 0.94
+    TargetCardGlow.Color = Color3.fromRGB(77, 226, 231)
+    TargetCardGlow.Transparency = 0.05
+    TargetAvatarRingStroke.Color = Color3.fromRGB(104, 231, 234)
+    TargetAvatarRingStroke.Transparency = 0.05
+    TweenService:Create(TargetCardScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+    TweenService:Create(TargetCardGlow, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.52 }):Play()
+    TweenService:Create(TargetAvatarRingStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.35 }):Play()
+    TargetName.TextColor3 = Color3.fromRGB(130, 244, 238)
+    TweenService:Create(TargetName, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextColor3 = Color3.fromRGB(242, 246, 255) }):Play()
+    task.delay(1.15, function()
+        if CurrentTarget == player and TargetLockLabel and TargetLockLabel.Parent then
+            TargetLockLabel.Visible = false
+        end
+    end)
+end
+
+TargetCardReset = function()
+    TargetLockLabel.Visible = false
+    TargetCardGlow.Transparency = 0.72
+    TargetAvatarRingStroke.Transparency = 0.28
+    TargetAvatar.Image = "rbxasset://textures/ui/GuiImagePlaceholder.png"
+    TargetCardScale.Scale = 1
 end
 
 local function UpdateHUD()
@@ -911,21 +1300,26 @@ local function UpdateHUD()
         local root = GetRoot(CurrentTarget)
         local humanoid = GetHumanoid(CurrentTarget)
         TargetName.Text = CurrentTarget.Name
-        TargetLevel.Text = "Level " .. tostring(level or "—") .. "  ·  " .. GetSeaName()
-        TargetDistance.Text = "Distance  " .. (root and (math.floor(GetTargetDistance(CurrentTarget)) .. " studs") or "—")
-        TargetBounty.Text = "Bounty  " .. FormatNumber(GetBounty(CurrentTarget))
+        TargetLevel.Text = "Lv. " .. tostring(level or "—") .. "  ·  " .. GetSeaName()
+        TargetDistance.Text = "DISTANCE  " .. (root and (math.floor(GetTargetDistance(CurrentTarget)) .. " studs") or "—")
+        TargetBounty.Text = "BOUNTY  " .. FormatNumber(GetBounty(CurrentTarget))
         local health = GetTargetHealth(CurrentTarget)
-        TargetHealthFill.Size = UDim2.fromScale(health, 1)
-        TargetHealthText.Text = "Health  " .. tostring(math.floor(health * 100)) .. "%"
+        TweenService:Create(TargetHealthFill, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(health, 1) }):Play()
+        TargetHealthText.Text = "HEALTH  " .. tostring(math.floor(health * 100)) .. "%"
     else
         TargetName.Text = "Searching for a player…"
-        TargetLevel.Text = "Level —  ·  " .. GetSeaName()
-        TargetDistance.Text = "Distance  —"
-        TargetBounty.Text = "Bounty  —"
+        TargetLevel.Text = "Lv. —  ·  " .. GetSeaName()
+        TargetDistance.Text = "DISTANCE  —"
+        TargetBounty.Text = "BOUNTY  —"
         TargetHealthFill.Size = UDim2.fromScale(0, 1)
-        TargetHealthText.Text = "Health  —"
+        TargetHealthText.Text = "HEALTH  —"
     end
 
+    CameraButton.Text = Settings.SpectateTarget and "VIEW  ON" or "VIEW  OFF"
+    CameraButton.BackgroundColor3 = Settings.SpectateTarget and Color3.fromRGB(42, 105, 135) or Color3.fromRGB(54, 65, 83)
+    GravityButton.Text = Settings.GravityTP and "G-TP ON" or "G-TP OFF"
+    GravityButton.BackgroundColor3 = Settings.GravityTP and Color3.fromRGB(49, 96, 123) or Color3.fromRGB(54, 65, 83)
+    Footer.Text = "ATTACK  " .. (Settings.AutoAttack and "ON" or "OFF") .. "   ·   SKILLS  " .. (Settings.AutoSkills and "ON" or "OFF") .. "   ·   SPECTATE  " .. (Settings.SpectateTarget and "ON" or "OFF")
     if LastError then
         ErrorLabel.Text = tostring(LastError):sub(1, 90)
     else
@@ -948,6 +1342,22 @@ end))
 TrackConnection(SkipButton.MouseButton1Click:Connect(function()
     SkipCurrentTarget()
     UpdateStatus("HUNTING")
+end))
+
+TrackConnection(GravityButton.MouseButton1Click:Connect(function()
+    Settings.GravityTP = not Settings.GravityTP
+    UpdateHUD()
+end))
+
+TrackConnection(CameraButton.MouseButton1Click:Connect(function()
+    Settings.SpectateTarget = not Settings.SpectateTarget
+    if Settings.SpectateTarget and CurrentTarget then
+        StartTargetSpectate(CurrentTarget)
+        if AnimateTargetLock then AnimateTargetLock(CurrentTarget) end
+    else
+        StopTargetSpectate()
+    end
+    UpdateHUD()
 end))
 
 TrackConnection(HopButton.MouseButton1Click:Connect(function()
@@ -976,6 +1386,9 @@ TrackConnection(LocalPlayer.CharacterAdded:Connect(function(character)
     ClearFlight()
     if Settings.AutoBounty then
         ApplyNoclip(character)
+    end
+    if CurrentTarget and Settings.SpectateTarget then
+        StartTargetSpectate(CurrentTarget)
     end
 end))
 
@@ -1065,6 +1478,7 @@ function Runtime.Stop()
         pcall(function() task.cancel(thread) end)
     end
     StopMovement()
+    StopTargetSpectate()
     if Screen and Screen.Parent then Screen:Destroy() end
     if ENV.__NightBountyRuntime == Runtime then ENV.__NightBountyRuntime = nil end
 end

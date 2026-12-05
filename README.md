@@ -42,6 +42,8 @@ loadstring(game:HttpGet(getgenv().NIGHT_BOUNTY_LOADER))()
 
 When a target is acquired, the camera temporarily enters Scriptable mode and eases toward a camera position behind and above that target. After the initial lock-on, it continues following their current position while `UpdateChase` independently steers the local character toward them. Clearing/skipping a target restores the original camera subject and camera type. The `VIEW ON/OFF` button disables only the spectate camera; target selection and chase remain active.
 
+While spectating on PC, **hold right mouse button and drag** to orbit around the target. Use the **mouse wheel** to zoom in or out. The orbit stays centered on the target while the character chase runs independently. Camera distance is limited to 7–55 studs.
+
 ## Long-range approach
 
 When `G-TP` is enabled and a Gravity fruit with its `InFlight` state is present, the script requests the Gravity F movement for targets beyond 1,000 studs. Once the fruit movement ends, ordinary flight continues to close the final gap. Without that fruit, the regular high-speed flight controller remains in use. The ability/remote contract can change with game updates.

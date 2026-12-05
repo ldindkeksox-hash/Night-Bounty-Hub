@@ -48,6 +48,27 @@ While spectating on PC, **hold right mouse button and drag** to orbit around the
 
 When `G-TP` is enabled and a Gravity fruit with its `InFlight` state is present, the script requests the Gravity F movement for targets beyond 1,000 studs. Once the fruit movement ends, ordinary flight continues to close the final gap. Without that fruit, the regular high-speed flight controller remains in use. The ability/remote contract can change with game updates.
 
+## Combat and race options
+
+The chase speed has been restored to the original values: maximum `320`, with the distance formula `clamp(80 + distance * 0.42, 80, 320)`.
+
+- **ALL SKILLS** rotates through the skill keys of the tools found in Character/Backpack: Melee (Z/X/C), Sword (Z/X), Blox Fruit (Z/X/C/V/F) and Gun (Z/X). Only one Roblox Tool can be equipped at a time, so Night Bounty equips each item in turn. Skills are attempted when the selected target is within 140 studs; unavailable mastery/cooldown moves are ignored by the game.
+- The normal M1/register-hit attack continues with the currently equipped tool. For a Blox Fruit tool, the script also tries its `LeftClickRemote` M1 pattern against the selected target.
+- **V3** sends the game's `ActivateAbility` request every two seconds while enabled.
+- **V4** checks `RaceEnergy` and `RaceTransformed`, then calls the `Awakening` RemoteFunction when it is available. The character must have the required race state/energy.
+- **WATER** applies the Nidal Hub-style local `WaterBase-Plane` size change while enabled and restores the original size when disabled.
+
+## Aim options
+
+The aim options are inspired by Nidal Hub's `M1 R Aimbot`, `Skill Aimbot` and `Aim Prediction` controls.
+
+- **M1 AIM** redirects local Mouse Hit/Target reads toward the Auto Bounty target; when Auto Bounty is not tracking anyone, it looks for a valid player near the cursor/FOV.
+- **SKILL AIM** applies the same target to supported skill Mouse/remote reads during the skill-key input window.
+- **PRED** leads moving targets for skills using recent position samples, distance and network ping. As in the Nidal Hub reference, prediction is for skills rather than M1.
+- The FOV circle is shown while either aim mode is enabled, if the executor supports the Drawing API.
+
+Aim redirection is executor- and game-version-dependent. It requires compatible hook support (notably `hookmetamethod`; skill targeting may also depend on how the current game build reads its Mouse module/remotes). The toggles can appear even when a particular executor does not expose those APIs.
+
 ## Important limitations
 
 - This is a prototype, not a verified production Auto Bounty. Blox Fruits remotes, anti-cheat checks, server-browser behaviour and PvP rules can change. Fast attack and skill aim may require version-specific work.

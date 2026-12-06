@@ -1586,9 +1586,35 @@ local function ReadCombatStatus()
     local main = gui and gui:FindFirstChild("Main")
     local bottom = main and main:FindFirstChild("BottomHUDList")
     local combatLabel = bottom and bottom:FindFirstChild("InCombat")
-    local visible = combatLabel and combatLabel:IsA("GuiObject") and combatLabel.Visible
-    InCombat = (character and character:GetAttribute("InCombat") == true) or visible == true
-    return InCombat, CombatRisk
+    local visible = combatLabel and combatLabel:IsA("GuiObject") and combatLabel.Visible == true
+
+    -- Read text from the combat HUD and its nested labels as well. Depending
+    -- on the current HUD layout, the warning text may not be on the root object.
+    local warningText = ""
+    if combatLabel then
+        if combatLabel:IsA("TextLabel") or combatLabel:IsA("TextButton") then
+            warningText = combatLabel.Text
+        end
+        for _, child in ipairs(combatLabel:GetDescendants()) do
+            if child:IsA("TextLabel") or child:IsA("TextButton") then
+                warningText = warningText .. " " .. child.Text
+            end
+        end
+    end
+
+    local lowerText = string.lower(warningText)
+    local textCombat = string.find(lowerText, "in combat", 1, true) ~= nil
+        or string.find(lowerText, "combat", 1, true) ~= nil
+    local textRisk = string.find(lowerText, "at risk", 1, true) ~= nil
+    local attributeCombat = (character and character:GetAttribute("InCombat") == true)
+        or LocalPlayer:GetAttribute("InCombat") == true
+
+    -- Keep the remote event state separate from the HUD/attribute reading:
+    -- don't overwrite the event flag with a temporary missing GUI element.
+    local combatActive = InCombat == true or attributeCombat == true
+        or visible == true or textCombat or textRisk
+    local riskActive = CombatRisk == true or textRisk
+    return combatActive, riskActive
 end
 
 local function TryEnablePVP()
@@ -1926,18 +1952,13 @@ local function UpdateChase()
 end
 
 local function IsBountyAtRisk()
-    local inCombat, risk = ReadCombatStatus()
-    if not inCombat then return false end
-    if risk then return true end
-    local gui = LocalPlayer:FindFirstChild("PlayerGui")
-    local main = gui and gui:FindFirstChild("Main")
-    local bottom = main and main:FindFirstChild("BottomHUDList")
-    local label = bottom and bottom:FindFirstChild("InCombat")
-    if label and label:IsA("TextLabel") then
-        local lower = string.lower(label.Text)
-        return string.find(lower, "at risk", 1, true) ~= nil
-    end
-    return false
+    local _, risk = ReadCombatStatus()
+    return risk == true
+end
+
+local function IsHopBlockedByCombat()
+    local inCombat, atRisk = ReadCombatStatus()
+    return inCombat or atRisk, atRisk
 end
 
 local function TryAutoFlee()
@@ -2109,14 +2130,20 @@ local function QueueNightBountyReexecution()
     return false
 end
 
+local function BlockHopIfCombatActive()
+    local blocked, atRisk = IsHopBlockedByCombat()
+    if not blocked then return false end
+
+    LastStatus = atRisk and "AT RISK" or "IN COMBAT"
+    LastError = nil
+    if UpdateStatus then UpdateStatus(LastStatus) end
+    HopInProgress = false
+    return true
+end
+
 local function DoServerHop()
     if HopInProgress or os.clock() - LastHopAt < 12 then return false end
-    if IsBountyAtRisk() then
-        LastStatus = "AT RISK"
-        LastError = "Hop blocked: bounty is at risk"
-        if UpdateStatus then UpdateStatus("AT RISK") end
-        return false
-    end
+    if BlockHopIfCombatActive() then return false end
 
     local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
     if not browser or not browser:IsA("RemoteFunction") then
@@ -2145,13 +2172,7 @@ local function DoServerHop()
             HopInProgress = false
             return
         end
-        if IsBountyAtRisk() then
-            LastError = "Hop cancelled: bounty became at risk"
-            LastStatus = "AT RISK"
-            if UpdateStatus then UpdateStatus("AT RISK") end
-            HopInProgress = false
-            return
-        end
+        if BlockHopIfCombatActive() then return end
 
         local server = servers and PickServer(servers) or nil
         if not server then
@@ -2168,13 +2189,7 @@ local function DoServerHop()
             LastError = "Hop can continue, but this executor has no queue-on-teleport API"
         end
 
-        if IsBountyAtRisk() then
-            LastError = "Hop cancelled: bounty became at risk"
-            LastStatus = "AT RISK"
-            if UpdateStatus then UpdateStatus("AT RISK") end
-            HopInProgress = false
-            return
-        end
+        if BlockHopIfCombatActive() then return end
 
         VisitedServerIds[server.JobId] = true
         ENV.__NightBountyVisitedServers = VisitedServerIds
@@ -2964,7 +2979,7 @@ UpdateStatus = function(text)
     local background, foreground
     if text == "CHASING" then
         background, foreground = Color3.fromRGB(22, 53, 66), Color3.fromRGB(111, 226, 239)
-    elseif text == "AT RISK" or text == "FLEEING" then
+    elseif text == "AT RISK" or text == "IN COMBAT" or text == "FLEEING" then
         background, foreground = Color3.fromRGB(75, 43, 59), Color3.fromRGB(255, 166, 192)
     elseif text == "HUNTING" then
         background, foreground = Color3.fromRGB(48, 40, 82), Color3.fromRGB(196, 180, 255)
@@ -3324,8 +3339,9 @@ TrackThread(task.spawn(function()
                 return
             end
 
-            if IsBountyAtRisk() then
-                UpdateStatus("AT RISK")
+            if IsHopBlockedByCombat() then
+                local _, combatRisk = ReadCombatStatus()
+                UpdateStatus(combatRisk and "AT RISK" or "IN COMBAT")
             end
 
             if TryAutoFlee() then
@@ -3350,9 +3366,14 @@ TrackThread(task.spawn(function()
                 if target then
                     SetTarget(target)
                     NoTargetSince = os.clock()
-                elseif os.clock() - NoTargetSince >= 20 and Settings.AutoHop and not IsBountyAtRisk() then
-                    DoServerHop()
-                    NoTargetSince = os.clock()
+                elseif os.clock() - NoTargetSince >= 20 and Settings.AutoHop then
+                    if IsHopBlockedByCombat() then
+                        local _, combatRisk = ReadCombatStatus()
+                        UpdateStatus(combatRisk and "AT RISK" or "IN COMBAT")
+                    else
+                        DoServerHop()
+                        NoTargetSince = os.clock()
+                    end
                 else
                     UpdateStatus("HUNTING")
                 end

@@ -540,6 +540,8 @@ local TargetLockedAt = 0
 local TargetSkipUntil = {}
 local LastTargetScan = 0
 local NoTargetSince = os.clock()
+local ServerEnteredAt = os.clock()
+local MaxStayHopPending = false
 local LastHopAt = 0
 local LastHakiAt = 0
 local LastPVPAt = 0
@@ -2398,10 +2400,24 @@ local function ServerMatchesRegion(info)
     return string.find(string.lower(tostring(info.Region or "")), string.lower(wanted), 1, true) ~= nil
 end
 
+local function GetHopBountyMinimum()
+    local label = tostring(Settings.HopBountyRange or "")
+    local numberText = string.match(label, "([%d%.]+%s*[Mm]?)")
+    if not numberText then return 0 end
+    local number, unit = string.match(numberText, "([%d%.]+)%s*([Mm]?)")
+    local minimum = tonumber(number) or 0
+    if string.lower(unit or "") == "m" then minimum *= 1000000 end
+    return minimum + 1
+end
+
 local function CollectHopCandidates(servers, mode)
     local candidates = {}
+    local minPlayers = math.clamp(tonumber(Settings.ServerMinPlayers) or 1, 1, 20)
+    local maxPlayers = math.clamp(tonumber(Settings.ServerMaxPlayers) or 12, minPlayers, 20)
+    local minBounty = GetHopBountyMinimum()
     for jobId, info in pairs(servers or {}) do
         local count = tonumber(info.Count) or 0
+        local serverBounty = tonumber(info.Bounty) or 0
         local notCurrent = jobId ~= game.JobId
         local notVisited = not VisitedServerIds[jobId]
         local regionOk = ServerMatchesRegion(info)
@@ -2410,7 +2426,8 @@ local function CollectHopCandidates(servers, mode)
         if notCurrent and notVisited and playerOk then
             local match = false
             if mode == "strict" then
-                match = regionOk and count <= Settings.ServerMaxPlayers
+                match = regionOk and count >= minPlayers and count <= maxPlayers
+                    and serverBounty >= minBounty
             elseif mode == "region" then
                 match = regionOk
             else
@@ -3752,6 +3769,18 @@ TrackThread(task.spawn(function()
             if IsHopBlockedByCombat() then
                 local _, combatRisk = ReadCombatStatus()
                 UpdateStatus(combatRisk and "AT RISK" or "IN COMBAT")
+            end
+
+            local maxStay = math.clamp(tonumber(Settings.MaxStaySeconds) or 360, 60, 1800)
+            if maxStay > 0 and os.clock() - ServerEnteredAt >= maxStay then
+                MaxStayHopPending = true
+            end
+            if MaxStayHopPending and not IsHopBlockedByCombat() then
+                if DoServerHop() then
+                    MaxStayHopPending = false
+                    ServerEnteredAt = os.clock()
+                    return
+                end
             end
 
             if TryAutoFlee() then

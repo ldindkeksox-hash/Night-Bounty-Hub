@@ -1889,6 +1889,330 @@ local KenRow = New("Frame", Panel, {
 local KenButton = MakeOptionButton("AutoKen", "INSTINCT ON", 0, 110, Color3.fromRGB(24, 47, 65))
 KenButton.Parent = KenRow
 
+local UpdateHUD
+local RefreshAimConfig
+
+-- Dedicated aim settings view inside the existing 520 x 356 panel.
+-- It replaces the dashboard content temporarily and never resizes the window.
+local AimConfigButton = New("TextButton", KenRow, {
+    Name = "AimConfig",
+    Position = UDim2.fromOffset(120, 0),
+    Size = UDim2.fromOffset(112, 27),
+    BackgroundColor3 = Color3.fromRGB(43, 35, 72),
+    BackgroundTransparency = 0.08,
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    Font = Enum.Font.GothamBold,
+    Text = "AIM CONFIG",
+    TextColor3 = Color3.fromRGB(232, 224, 255),
+    TextSize = 8,
+})
+New("UICorner", AimConfigButton, { CornerRadius = UDim.new(0, 9) })
+local AimConfigButtonStroke = New("UIStroke", AimConfigButton, {
+    Color = Color3.fromRGB(151, 105, 255),
+    Transparency = 0.30,
+    Thickness = 1,
+})
+New("UIGradient", AimConfigButtonStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
+
+local AimConfigPage = New("Frame", Panel, {
+    Name = "AimConfigPage",
+    Position = UDim2.fromOffset(16, 52),
+    Size = UDim2.fromOffset(488, 292),
+    BackgroundTransparency = 1,
+    Visible = false,
+    ZIndex = 30,
+})
+local AimConfigTitle = MakeLabel(AimConfigPage, "AIM SETTINGS", UDim2.fromOffset(8, 0), UDim2.fromOffset(260, 24),
+    Enum.Font.GothamBold, 13, Color3.fromRGB(241, 238, 255))
+AimConfigTitle.ZIndex = 31
+local AimConfigBackButton = New("TextButton", AimConfigPage, {
+    Name = "Back",
+    Position = UDim2.fromOffset(416, 0),
+    Size = UDim2.fromOffset(68, 24),
+    BackgroundColor3 = Color3.fromRGB(43, 35, 72),
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    Font = Enum.Font.GothamBold,
+    Text = "BACK",
+    TextColor3 = Color3.fromRGB(232, 224, 255),
+    TextSize = 9,
+    ZIndex = 32,
+})
+New("UICorner", AimConfigBackButton, { CornerRadius = UDim.new(0, 8) })
+local AimConfigBackStroke = New("UIStroke", AimConfigBackButton, {
+    Color = Color3.fromRGB(151, 105, 255), Transparency = 0.36, Thickness = 1, 
+})
+New("UIGradient", AimConfigBackStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
+
+local function MakeAimSettingRow(title, description, y, height)
+    local row = New("Frame", AimConfigPage, {
+        Position = UDim2.fromOffset(0, y),
+        Size = UDim2.fromOffset(488, height),
+        BackgroundColor3 = Color3.fromRGB(13, 20, 38),
+        BackgroundTransparency = 0.15,
+        BorderSizePixel = 0,
+        ZIndex = 31,
+    })
+    New("UICorner", row, { CornerRadius = UDim.new(0, 10) })
+    local stroke = New("UIStroke", row, {
+        Color = Color3.fromRGB(103, 119, 164), Transparency = 0.68, Thickness = 1,
+    })
+    New("UIGradient", stroke, {
+        Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+    })
+    local titleLabel = MakeLabel(row, title, UDim2.fromOffset(11, description and 4 or 0),
+        UDim2.new(1, -130, 0, description and 15 or height), Enum.Font.GothamMedium, 10,
+        Color3.fromRGB(235, 239, 251))
+    titleLabel.ZIndex = 32
+    local descriptionLabel
+    if description then
+        descriptionLabel = MakeLabel(row, description, UDim2.fromOffset(11, 19),
+            UDim2.new(1, -22, 0, height - 19), Enum.Font.Gotham, 8,
+            Color3.fromRGB(143, 156, 183))
+        descriptionLabel.TextWrapped = true
+        descriptionLabel.ZIndex = 32
+    end
+    return row
+end
+
+local function MakeAimSwitch(row, y, settingName)
+    local track = New("TextButton", row, {
+        Name = settingName .. "Switch",
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -11, 0.5, 0),
+        Size = UDim2.fromOffset(49, 22),
+        BackgroundColor3 = Color3.fromRGB(44, 49, 68),
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Text = "",
+        ZIndex = 35,
+    })
+    New("UICorner", track, { CornerRadius = UDim.new(1, 0) })
+    local rim = New("UIStroke", track, { Color = Color3.fromRGB(110, 125, 162), Transparency = 0.55, Thickness = 1 })
+    local knob = New("Frame", track, {
+        Position = UDim2.fromOffset(3, 3),
+        Size = UDim2.fromOffset(16, 16),
+        BackgroundColor3 = Color3.fromRGB(238, 241, 250),
+        BorderSizePixel = 0,
+        ZIndex = 36,
+    })
+    New("UICorner", knob, { CornerRadius = UDim.new(1, 0) })
+
+    local function render()
+        local enabled = Settings[settingName] == true
+        TweenService:Create(track, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            BackgroundColor3 = enabled and Color3.fromRGB(199, 61, 105) or Color3.fromRGB(44, 49, 68),
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = UDim2.fromOffset(enabled and 29 or 3, 3),
+        }):Play()
+        TweenService:Create(rim, TweenInfo.new(0.18), {
+            Transparency = enabled and 0.15 or 0.55,
+            Color = enabled and Color3.fromRGB(255, 139, 179) or Color3.fromRGB(110, 125, 162),
+        }):Play()
+    end
+
+    TrackConnection(track.Activated:Connect(function()
+        Settings[settingName] = not Settings[settingName]
+        render()
+        if UpdateHUD then UpdateHUD() end
+    end))
+    render()
+    return render
+end
+
+local M1AimRow = MakeAimSettingRow("M1 R Aimbot", nil, 29, 29)
+local M1AimRefresh = MakeAimSwitch(M1AimRow, 0, "AimM1")
+local SkillAimRow = MakeAimSettingRow("Skill Aimbot", nil, 62, 29)
+local SkillAimRefresh = MakeAimSwitch(SkillAimRow, 0, "AimSkills")
+
+local SkillsRow = MakeAimSettingRow("Aimbot Skills", nil, 95, 34)
+local SkillSummaryButton = New("TextButton", SkillsRow, {
+    Position = UDim2.new(1, -260, 0.5, -12),
+    Size = UDim2.fromOffset(247, 24),
+    BackgroundColor3 = Color3.fromRGB(20, 25, 45),
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    Font = Enum.Font.Gotham,
+    Text = "X, C, V, F, Z  ▾",
+    TextColor3 = Color3.fromRGB(225, 230, 245),
+    TextSize = 9,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 36,
+})
+New("UICorner", SkillSummaryButton, { CornerRadius = UDim.new(0, 8) })
+local SkillSummaryStroke = New("UIStroke", SkillSummaryButton, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.42, Thickness = 1 })
+New("UIGradient", SkillSummaryStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
+
+local SkillPopup = New("Frame", AimConfigPage, {
+    Name = "SkillPopup",
+    Position = UDim2.fromOffset(205, 127),
+    Size = UDim2.fromOffset(278, 36),
+    BackgroundColor3 = Color3.fromRGB(10, 14, 29),
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 60,
+})
+New("UICorner", SkillPopup, { CornerRadius = UDim.new(0, 9) })
+local SkillPopupStroke = New("UIStroke", SkillPopup, { Color = Color3.fromRGB(151, 105, 255), Transparency = 0.18, Thickness = 1 })
+New("UIGradient", SkillPopupStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
+local SkillKeyButtons = {}
+local SkillKeysInOrder = { "X", "C", "V", "F", "Z" }
+for index, skillKey in ipairs(SkillKeysInOrder) do
+    local chip = New("TextButton", SkillPopup, {
+        Position = UDim2.fromOffset(8 + (index - 1) * 52, 6),
+        Size = UDim2.fromOffset(45, 24),
+        BackgroundColor3 = Color3.fromRGB(37, 31, 60),
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Font = Enum.Font.GothamBold,
+        Text = skillKey,
+        TextColor3 = Color3.fromRGB(230, 233, 247),
+        TextSize = 9,
+        ZIndex = 61,
+    })
+    New("UICorner", chip, { CornerRadius = UDim.new(0, 7) })
+    local rim = New("UIStroke", chip, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.5, Thickness = 1 })
+    SkillKeyButtons[skillKey] = { Button = chip, Stroke = rim }
+    TrackConnection(chip.Activated:Connect(function()
+        Settings.AimSkillKeys[skillKey] = not Settings.AimSkillKeys[skillKey]
+        if RefreshAimConfig then RefreshAimConfig() end
+    end))
+end
+
+local MethodRow = MakeAimSettingRow("Silent Aim Method", nil, 134, 34)
+local MethodButton = New("TextButton", MethodRow, {
+    Position = UDim2.new(1, -260, 0.5, -12),
+    Size = UDim2.fromOffset(247, 24),
+    BackgroundColor3 = Color3.fromRGB(20, 25, 45),
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    Font = Enum.Font.Gotham,
+    Text = "Closest Player  ▾",
+    TextColor3 = Color3.fromRGB(225, 230, 245),
+    TextSize = 9,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 36,
+})
+New("UICorner", MethodButton, { CornerRadius = UDim.new(0, 8) })
+local MethodButtonStroke = New("UIStroke", MethodButton, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.42, Thickness = 1 })
+New("UIGradient", MethodButtonStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
+
+local MethodPopup = New("Frame", AimConfigPage, {
+    Name = "MethodPopup",
+    Position = UDim2.fromOffset(205, 169),
+    Size = UDim2.fromOffset(278, 91),
+    BackgroundColor3 = Color3.fromRGB(10, 14, 29),
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 60,
+})
+New("UICorner", MethodPopup, { CornerRadius = UDim.new(0, 9) })
+local MethodPopupStroke = New("UIStroke", MethodPopup, { Color = Color3.fromRGB(151, 105, 255), Transparency = 0.18, Thickness = 1 })
+New("UIGradient", MethodPopupStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
+local MethodValues = { "Closest Player", "Closest to Mouse", "Selected Player" }
+local MethodOptionButtons = {}
+for index, methodName in ipairs(MethodValues) do
+    local option = New("TextButton", MethodPopup, {
+        Position = UDim2.fromOffset(7, 5 + (index - 1) * 28),
+        Size = UDim2.new(1, -14, 0, 25),
+        BackgroundColor3 = Color3.fromRGB(27, 34, 58),
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Font = Enum.Font.GothamMedium,
+        Text = methodName,
+        TextColor3 = Color3.fromRGB(225, 230, 245),
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 61,
+    })
+    New("UICorner", option, { CornerRadius = UDim.new(0, 7) })
+    local rim = New("UIStroke", option, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.55, Thickness = 1 })
+    MethodOptionButtons[methodName] = { Button = option, Stroke = rim }
+    TrackConnection(option.Activated:Connect(function()
+        Settings.AimMethod = methodName
+        MethodPopup.Visible = false
+        if RefreshAimConfig then RefreshAimConfig() end
+    end))
+end
+
+local Aim360Row = MakeAimSettingRow("360° Aim",
+    "On: Nearest/Selected can lock off-screen targets. Off: on-screen only", 173, 31)
+local Aim360Refresh = MakeAimSwitch(Aim360Row, 0, "Aim360")
+local AimPredictionRow = MakeAimSettingRow("Aim Prediction",
+    "Leads moving targets based on speed, distance and ping (skills only)", 208, 39)
+local AimPredictionRefresh = MakeAimSwitch(AimPredictionRow, 0, "AimPrediction")
+local AimTargetPlayersRow = MakeAimSettingRow("Target Players", nil, 251, 29)
+local AimTargetPlayersRefresh = MakeAimSwitch(AimTargetPlayersRow, 0, "AimTargetPlayers")
+
+RefreshAimConfig = function()
+    M1AimRefresh()
+    SkillAimRefresh()
+    Aim360Refresh()
+    AimPredictionRefresh()
+    AimTargetPlayersRefresh()
+
+    local selectedKeys = {}
+    for _, skillKey in ipairs(SkillKeysInOrder) do
+        if Settings.AimSkillKeys[skillKey] then
+            table.insert(selectedKeys, skillKey)
+        end
+        local entry = SkillKeyButtons[skillKey]
+        local enabled = Settings.AimSkillKeys[skillKey] == true
+        entry.Button.BackgroundColor3 = enabled and Color3.fromRGB(55, 39, 91) or Color3.fromRGB(26, 31, 48)
+        entry.Stroke.Transparency = enabled and 0.10 or 0.65
+    end
+    SkillSummaryButton.Text = (#selectedKeys > 0 and table.concat(selectedKeys, ", ") or "None") .. "  ▾"
+    MethodButton.Text = (Settings.AimMethod or "Closest Player") .. "  ▾"
+    for methodName, entry in pairs(MethodOptionButtons) do
+        local selected = methodName == Settings.AimMethod
+        entry.Button.BackgroundColor3 = selected and Color3.fromRGB(53, 38, 86) or Color3.fromRGB(27, 34, 58)
+        entry.Stroke.Transparency = selected and 0.12 or 0.55
+    end
+end
+
+local MainDashboardObjects = { SessionCard, TargetCard, ButtonRow, OptionRow, KenRow, Footer, ErrorLabel }
+local function SetAimConfigVisible(visible)
+    AimConfigPage.Visible = visible
+    for _, object in ipairs(MainDashboardObjects) do
+        object.Visible = not visible
+    end
+    StatusPill.Visible = not visible
+    Version.Text = visible and "AIM CONFIG" or "LIQUID GLASS"
+    if visible then
+        SkillPopup.Visible = false
+        MethodPopup.Visible = false
+        RefreshAimConfig()
+    end
+end
+TrackConnection(AimConfigButton.Activated:Connect(function()
+    SetAimConfigVisible(true)
+end))
+TrackConnection(AimConfigBackButton.Activated:Connect(function()
+    SetAimConfigVisible(false)
+end))
+TrackConnection(SkillSummaryButton.Activated:Connect(function()
+    SkillPopup.Visible = not SkillPopup.Visible
+    if SkillPopup.Visible then MethodPopup.Visible = false end
+end))
+TrackConnection(MethodButton.Activated:Connect(function()
+    MethodPopup.Visible = not MethodPopup.Visible
+    if MethodPopup.Visible then SkillPopup.Visible = false end
+end))
+
 local Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 315), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
 local ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 335), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
 

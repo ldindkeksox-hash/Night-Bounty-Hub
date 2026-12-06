@@ -76,7 +76,7 @@ local Settings = {
     Dragonstorm = false,
     AutoSkills = true,
     SkillKeys = {
-        Melee = { "Z", "X", "C" },
+        Melee = { "C", "X", "Z" },
         Sword = { "X", "Z" },
         ["Blox Fruit"] = { "C", "V", "X", "Z" },
         Gun = { "X", "Z" },
@@ -2020,8 +2020,8 @@ end
 TrackThread(task.spawn(function()
     while Alive() do
         if Settings.AutoBounty and Settings.AutoKen then SafeCall(TryAutoKen) end
-        if Settings.AutoV3 then SafeCall(TryAutoV3) end
-        if Settings.AutoV4 then SafeCall(TryAutoV4) end
+        if Settings.AutoBounty and Settings.AutoV3 then SafeCall(TryAutoV3) end
+        if Settings.AutoBounty and Settings.AutoV4 then SafeCall(TryAutoV4) end
         task.wait(0.5)
     end
 end))
@@ -4306,6 +4306,9 @@ function Runtime.Stop()
     TraversalAssist.Stop()
     StopTargetSpectate()
     StopWalkOnWater()
+    StopFPSBoost()
+    Settings.ESP = false
+    for player in pairs(ESPObjects) do RemovePlayerESP(player) end
     pcall(function() AccentSweep:Cancel() end)
     pcall(function() PanelBorderSweep:Cancel() end)
     if Screen and Screen.Parent then Screen:Destroy() end

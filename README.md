@@ -10,7 +10,20 @@ Independent Blox Fruits bounty-hunting project with a compact target dashboard a
 - Actions: Reset, Hop Server and Skip Target.
 - Target spectating is enabled by default and follows the selected player while character chase runs independently.
 - No Discord tab, invite, or Discord promotion.
-- Auto Bounty starts automatically on load, matching the supplied launch configuration. The top Hunting/Idle status pill is clickable to pause or resume; the main panel keeps Reset, Hop Server and Skip Target as its three primary actions.
+- Auto Bounty starts automatically on load. The top Hunting/Idle status pill can pause/resume immediately; the ⚙ OPTIONS button opens a separate options window with dedicated START and PAUSE controls. The compact main panel keeps Reset, Hop Server and Skip Target.
+
+## RJRHub-style options
+
+The main dashboard design remains compact; the top **OPTIONS** button opens a separate configuration window with the same option groups used by the RJRHub AutoBounty reference:
+
+- **Bounty:** Auto Bounty, Lock Time, Hold Weapon and Select Team.
+- **Attacks:** Fast Attack, Fruit M1, Dragonstorm, Void Fruit M1, Auto Enable PvP, Auto Haki, Auto Ken, Auto V3, Auto Soru, Gravity F Teleport, Auto Flee and its HP threshold.
+- **Skills:** Melee, Sword, Fruit and Gun skill-key selections, per-category V4-only gating, and per-key hold durations.
+- **ESP:** enable/disable, name, level, health, distance, PvP state and font size.
+- **Server:** region, player-count range, bounty range, max stay, manual hop and current server ID.
+- **Settings:** Water Walk, FPS Boost, Auto Save and Auto Load.
+
+START and PAUSE are separate buttons in the options header. The dashboard status pill remains a quick pause/resume control. Option changes are stored in `NidalBountyHub.json` when executor file APIs are available.
 
 ## Gravity F teleport
 

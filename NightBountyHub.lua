@@ -3378,7 +3378,7 @@ local HopButton = MakeButton("Hop", "HOP SERVER", 294, 90, Color3.fromRGB(47, 39
 local ResetButton = MakeButton("Reset", "RESET", 392, 96, Color3.fromRGB(58, 38, 57))
 
 -- Compact screenshot layout: three actions only, with bounty stats and target info.
-StartButton.Visible = not Settings.AutoBounty
+StartButton.Visible = false
 CameraButton.Visible = false
 GravityButton.Visible = false
 CameraHint.Visible = false
@@ -4005,41 +4005,418 @@ UpdateHUD = function()
     end
 end
 
-TrackConnection(StartButton.MouseButton1Click:Connect(function()
-    Settings.AutoBounty = not Settings.AutoBounty
-    StartButton.Visible = not Settings.AutoBounty
-    StartButton.Text = Settings.AutoBounty and "Ⅱ  PAUSE" or "▶  START"
-    StartButton.BackgroundColor3 = Settings.AutoBounty and Color3.fromRGB(39, 63, 91) or Color3.fromRGB(48, 37, 83)
-    if not Settings.AutoBounty then
-        ClearTarget(false)
-        TraversalAssist.Stop()
-        UpdateStatus("IDLE")
-    else
-        TraversalAssist.Start()
-        NoTargetSince = os.clock()
-        ServerEnteredAt = os.clock()
-        MaxStayHopPending = false
-        UpdateStatus("HUNTING")
+local SetBountyRunning
+do
+    local OptionsPanel = New("Frame", Screen, {
+        Name = "OptionsPanel",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(650, 520),
+        BackgroundColor3 = Color3.fromRGB(18, 23, 31),
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 30,
+    })
+    New("UICorner", OptionsPanel, { CornerRadius = UDim.new(0, 14) })
+    local optionsStroke = New("UIStroke", OptionsPanel, {
+        Color = Color3.fromRGB(91, 107, 126), Transparency = 0.18, Thickness = 1.2, ZIndex = 30,
+    })
+    New("UIGradient", optionsStroke, {
+        Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+    })
+    New("UIGradient", OptionsPanel, {
+        Rotation = 25,
+        Color = ColorSequence.new(Color3.fromRGB(29, 37, 48), Color3.fromRGB(17, 23, 31)),
+    })
+
+    local optionsTitle = New("TextLabel", OptionsPanel, {
+        Position = UDim2.fromOffset(16, 8), Size = UDim2.fromOffset(230, 28),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold,
+        Text = "Nidal Bounty Hub  ·  Options",
+        TextColor3 = Color3.fromRGB(240, 244, 255), TextSize = 14,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 32,
+    })
+    local optionsSubtitle = New("TextLabel", OptionsPanel, {
+        Position = UDim2.fromOffset(16, 32), Size = UDim2.fromOffset(250, 18),
+        BackgroundTransparency = 1, Font = Enum.Font.Gotham,
+        Text = "PvP / Bounty configuration",
+        TextColor3 = Color3.fromRGB(130, 148, 180), TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 32,
+    })
+
+    local function optionButton(parent, name, text, position, size, background, zIndex)
+        local button = New("TextButton", parent, {
+            Name = name, Position = position, Size = size,
+            BackgroundColor3 = background or Color3.fromRGB(39, 47, 58),
+            BorderSizePixel = 0, AutoButtonColor = false,
+            Font = Enum.Font.GothamBold, Text = text,
+            TextColor3 = Color3.fromRGB(226, 233, 243), TextSize = 10,
+            ZIndex = zIndex or 34,
+        })
+        New("UICorner", button, { CornerRadius = UDim.new(0, 8) })
+        New("UIStroke", button, { Color = Color3.fromRGB(93, 110, 132), Transparency = 0.55, Thickness = 1 })
+        return button
     end
+
+    local StartOptionButton = optionButton(OptionsPanel, "Start", "▶  START",
+        UDim2.fromOffset(402, 10), UDim2.fromOffset(88, 30), Color3.fromRGB(35, 91, 75), 33)
+    local PauseOptionButton = optionButton(OptionsPanel, "Pause", "Ⅱ  PAUSE",
+        UDim2.fromOffset(496, 10), UDim2.fromOffset(88, 30), Color3.fromRGB(91, 61, 43), 33)
+    local CloseOptionsButton = optionButton(OptionsPanel, "Close", "✕",
+        UDim2.fromOffset(600, 10), UDim2.fromOffset(34, 30), Color3.fromRGB(70, 43, 55), 33)
+
+    local categoryNames = { "Bounty", "Attacks", "Skills", "ESP", "Server", "Settings" }
+    local activeCategory = "Attacks"
+    local categoryButtons = {}
+    local categoryY = 62
+    for index, name in ipairs(categoryNames) do
+        local x = 14 + (index - 1) * 104
+        local button = optionButton(OptionsPanel, "Category_" .. name, name,
+            UDim2.fromOffset(x, categoryY), UDim2.fromOffset(96, 28),
+            Color3.fromRGB(35, 42, 54), 33)
+        categoryButtons[name] = button
+    end
+
+    local optionScroll = New("ScrollingFrame", OptionsPanel, {
+        Name = "OptionsScroll",
+        Position = UDim2.fromOffset(12, 100),
+        Size = UDim2.new(1, -24, 1, -114),
+        BackgroundColor3 = Color3.fromRGB(24, 31, 41),
+        BackgroundTransparency = 0.04,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 5,
+        ScrollBarImageColor3 = Color3.fromRGB(111, 130, 157),
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        ZIndex = 31,
+    })
+    New("UICorner", optionScroll, { CornerRadius = UDim.new(0, 10) })
+    local optionList = New("UIListLayout", optionScroll, {
+        Padding = UDim.new(0, 5),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    })
+    New("UIPadding", optionScroll, {
+        PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+    })
+    TrackConnection(optionList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        optionScroll.CanvasSize = UDim2.new(0, 0, 0, optionList.AbsoluteContentSize.Y + 18)
+    end))
+
+    local rowOrder = 0
+    local function clearOptionRows()
+        for _, child in ipairs(optionScroll:GetChildren()) do
+            if child ~= optionList and not child:IsA("UIPadding") then
+                child:Destroy()
+            end
+        end
+        rowOrder = 0
+        optionScroll.CanvasPosition = Vector2.zero
+    end
+
+    local function addSection(title)
+        rowOrder += 1
+        local row = New("Frame", optionScroll, {
+            Size = UDim2.new(1, -6, 0, 25),
+            BackgroundTransparency = 1, LayoutOrder = rowOrder, ZIndex = 32,
+        })
+        New("TextLabel", row, {
+            Position = UDim2.fromOffset(8, 2), Size = UDim2.new(1, -16, 1, -2),
+            BackgroundTransparency = 1, Font = Enum.Font.GothamBold,
+            Text = string.upper(title), TextColor3 = Color3.fromRGB(119, 190, 208),
+            TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 34,
+        })
+        return row
+    end
+
+    local function addRow(title, height)
+        rowOrder += 1
+        local row = New("Frame", optionScroll, {
+            Size = UDim2.new(1, -6, 0, height or 35),
+            BackgroundColor3 = Color3.fromRGB(34, 42, 53),
+            BackgroundTransparency = 0.08,
+            BorderSizePixel = 0,
+            LayoutOrder = rowOrder, ZIndex = 32,
+        })
+        New("UICorner", row, { CornerRadius = UDim.new(0, 7) })
+        New("TextLabel", row, {
+            Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -245, 1, 0),
+            BackgroundTransparency = 1, Font = Enum.Font.Gotham,
+            Text = title, TextColor3 = Color3.fromRGB(220, 228, 239),
+            TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 34,
+        })
+        return row
+    end
+
+    local function addToggle(title, getter, setter)
+        local row = addRow(title)
+        local button = optionButton(row, "Value", "", UDim2.new(1, -94, 0.5, -12),
+            UDim2.fromOffset(82, 24), Color3.fromRGB(50, 55, 66), 35)
+        local function refresh()
+            local enabled = getter() == true
+            button.Text = enabled and "ON" or "OFF"
+            button.BackgroundColor3 = enabled and Color3.fromRGB(24, 105, 90) or Color3.fromRGB(53, 58, 68)
+            button.TextColor3 = enabled and Color3.fromRGB(220, 255, 242) or Color3.fromRGB(180, 190, 203)
+        end
+        TrackConnection(button.Activated:Connect(function()
+            setter(not (getter() == true))
+            SaveConfiguration()
+            refresh()
+            UpdateHUD()
+        end))
+        refresh()
+    end
+
+    local function addStepper(title, getter, setter, minimum, maximum, step, suffix)
+        local row = addRow(title)
+        local minus = optionButton(row, "Minus", "−", UDim2.new(1, -184, 0.5, -12),
+            UDim2.fromOffset(32, 24), Color3.fromRGB(47, 56, 68), 35)
+        local valueLabel = New("TextLabel", row, {
+            Position = UDim2.new(1, -146, 0, 0), Size = UDim2.fromOffset(78, 35),
+            BackgroundTransparency = 1, Font = Enum.Font.GothamBold,
+            TextColor3 = Color3.fromRGB(225, 233, 244), TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 35,
+        })
+        local plus = optionButton(row, "Plus", "+", UDim2.new(1, -58, 0.5, -12),
+            UDim2.fromOffset(32, 24), Color3.fromRGB(47, 56, 68), 35)
+        local function setValue(value)
+            local number = math.clamp(tonumber(value) or minimum, minimum, maximum)
+            number = math.clamp(math.floor(number / step + 0.5) * step, minimum, maximum)
+            setter(number)
+            valueLabel.Text = tostring(number) .. (suffix or "")
+            SaveConfiguration()
+        end
+        local function refresh()
+            local value = tonumber(getter()) or minimum
+            valueLabel.Text = tostring(value) .. (suffix or "")
+        end
+        TrackConnection(minus.Activated:Connect(function() setValue((tonumber(getter()) or minimum) - step); refresh() end))
+        TrackConnection(plus.Activated:Connect(function() setValue((tonumber(getter()) or minimum) + step); refresh() end))
+        refresh()
+    end
+
+    local function addCycle(title, getter, setter, values)
+        local row = addRow(title)
+        local button = optionButton(row, "Select", "", UDim2.new(1, -206, 0.5, -12),
+            UDim2.fromOffset(194, 24), Color3.fromRGB(48, 58, 73), 35)
+        local function refresh()
+            button.Text = tostring(getter())
+        end
+        TrackConnection(button.Activated:Connect(function()
+            local current = table.find(values, getter()) or 0
+            local nextIndex = current % #values + 1
+            setter(values[nextIndex])
+            SaveConfiguration()
+            refresh()
+            UpdateHUD()
+        end))
+        refresh()
+    end
+
+    local function addAction(title, buttonText, callback)
+        local row = addRow(title)
+        local button = optionButton(row, "Action", buttonText, UDim2.new(1, -176, 0.5, -12),
+            UDim2.fromOffset(164, 24), Color3.fromRGB(52, 72, 91), 35)
+        TrackConnection(button.Activated:Connect(callback))
+    end
+
+    local function addSkillKeys(weaponTip, title, allowedKeys)
+        local row = addRow(title, 40)
+        local current = Settings.SkillKeys[weaponTip] or {}
+        local x = 170
+        for _, key in ipairs(allowedKeys) do
+            local selected = table.find(current, key) ~= nil
+            local button = optionButton(row, "Skill_" .. key, key,
+                UDim2.fromOffset(x, 7), UDim2.fromOffset(44, 26),
+                selected and Color3.fromRGB(35, 101, 100) or Color3.fromRGB(48, 55, 67), 35)
+            button.TextColor3 = selected and Color3.fromRGB(226, 255, 246) or Color3.fromRGB(181, 190, 204)
+            TrackConnection(button.Activated:Connect(function()
+                local keys = Settings.SkillKeys[weaponTip] or {}
+                local index = table.find(keys, key)
+                if index then table.remove(keys, index) else table.insert(keys, key) end
+                Settings.SkillKeys[weaponTip] = keys
+                local enabled = table.find(keys, key) ~= nil
+                button.BackgroundColor3 = enabled and Color3.fromRGB(35, 101, 100) or Color3.fromRGB(48, 55, 67)
+                button.TextColor3 = enabled and Color3.fromRGB(226, 255, 246) or Color3.fromRGB(181, 190, 204)
+                SaveConfiguration()
+            end))
+            x += 50
+        end
+    end
+
+    local function addHoldSettings(weaponTip, title, keys)
+        addSkillKeys(weaponTip, title .. " skills", keys)
+        addToggle(title .. " · V4 only",
+            function() return Settings.V4Only[weaponTip] end,
+            function(value) Settings.V4Only[weaponTip] = value end)
+        for _, key in ipairs(keys) do
+            addStepper(title .. " · " .. key .. " hold",
+                function() return Settings.Hold[weaponTip][key] end,
+                function(value) Settings.Hold[weaponTip][key] = value end,
+                0.1, 1, 0.1, "s")
+        end
+    end
+
+    local function renderCategory(category)
+        activeCategory = category
+        clearOptionRows()
+        for name, button in pairs(categoryButtons) do
+            button.BackgroundColor3 = name == activeCategory
+                and Color3.fromRGB(49, 68, 91) or Color3.fromRGB(35, 42, 54)
+            button.TextColor3 = name == activeCategory
+                and Color3.fromRGB(224, 244, 255) or Color3.fromRGB(174, 188, 206)
+        end
+
+        if category == "Bounty" then
+            addSection("Bounty hunting")
+            addToggle("Auto Bounty", function() return Settings.AutoBounty end, function(value) SetBountyRunning(value) end)
+            addStepper("Lock Time", function() return Settings.TargetLockSeconds end,
+                function(value) Settings.TargetLockSeconds = value end, 60, 150, 1, "s")
+            addCycle("Hold Weapon", function() return Settings.HoldWeapon end,
+                function(value) Settings.HoldWeapon = value; EnsureWeaponEquipped() end,
+                { "Melee", "Sword", "Blox Fruit", "Gun" })
+            addCycle("Select Team", function() return Settings.SelectTeam end,
+                function(value) Settings.SelectTeam = value; ApplySelectedTeam() end,
+                { "Pirates", "Marines" })
+
+        elseif category == "Attacks" then
+            addSection("Attack options")
+            addToggle("Fast Attack", function() return Settings.FastAttack end, function(value)
+                Settings.FastAttack = value
+                Settings.AutoAttack = Settings.FastAttack or Settings.FruitM1
+            end)
+            addToggle("Fruit M1", function() return Settings.FruitM1 end, function(value)
+                Settings.FruitM1 = value
+                Settings.AutoAttack = Settings.FastAttack or Settings.FruitM1
+            end)
+            addToggle("Dragonstorm", function() return Settings.Dragonstorm end, function(value) Settings.Dragonstorm = value end)
+            addToggle("Void Fruit M1", function() return Settings.VoidFruitM1 end, function(value) Settings.VoidFruitM1 = value end)
+            addSection("Combat assist")
+            addToggle("Auto Enable PvP", function() return Settings.AutoPVP end, function(value) Settings.AutoPVP = value end)
+            addToggle("Auto Haki", function() return Settings.AutoHaki end, function(value) Settings.AutoHaki = value end)
+            addToggle("Auto Ken / Instinct", function() return Settings.AutoKen end, function(value) Settings.AutoKen = value end)
+            addToggle("Auto V3", function() return Settings.AutoV3 end, function(value) Settings.AutoV3 = value end)
+            addToggle("Auto Soru", function() return Settings.AutoSoru end, function(value) Settings.AutoSoru = value end)
+            addToggle("Gravity F Teleport", function() return Settings.GravityTP end, function(value) Settings.GravityTP = value end)
+            addToggle("Auto Flee", function() return Settings.AutoFlee end, function(value) Settings.AutoFlee = value end)
+            addStepper("Flee HP threshold", function() return Settings.FleeHP end,
+                function(value) Settings.FleeHP = value end, 1, 100, 1, "%")
+
+        elseif category == "Skills" then
+            addSection("Skill keys · click keys to enable / disable")
+            addHoldSettings("Melee", "Melee", { "Z", "X", "C" })
+            addHoldSettings("Sword", "Sword", { "Z", "X" })
+            addHoldSettings("Blox Fruit", "Fruit", { "Z", "X", "C", "V", "F" })
+            addHoldSettings("Gun", "Gun", { "Z", "X" })
+
+        elseif category == "ESP" then
+            addSection("Player ESP")
+            addToggle("Enable ESP", function() return Settings.ESP end, function(value) Settings.ESP = value end)
+            addToggle("Show Name", function() return Settings.ESP_ShowName end, function(value) Settings.ESP_ShowName = value end)
+            addToggle("Show Level", function() return Settings.ESP_ShowLevel end, function(value) Settings.ESP_ShowLevel = value end)
+            addToggle("Show Health", function() return Settings.ESP_ShowHealth end, function(value) Settings.ESP_ShowHealth = value end)
+            addToggle("Show Distance", function() return Settings.ESP_ShowDistance end, function(value) Settings.ESP_ShowDistance = value end)
+            addToggle("Show PvP Status", function() return Settings.ESP_ShowPVP end, function(value) Settings.ESP_ShowPVP = value end)
+            addStepper("Font Size", function() return Settings.ESP_FontSize end,
+                function(value) Settings.ESP_FontSize = value end, 8, 28, 1, "")
+
+        elseif category == "Server" then
+            addSection("Server filters")
+            addCycle("Server Region", function() return Settings.ServerRegion end,
+                function(value) Settings.ServerRegion = value end,
+                { "Random", "Oregon", "Florida", "Texas", "California", "Hong Kong", "Germany", "Brazil", "Singapore" })
+            addCycle("Hop Player Range", function() return Settings.HopPlayerRange end,
+                function(value)
+                    Settings.HopPlayerRange = value
+                    local minimum, maximum = string.match(value, "(%d+)%s*%-%s*(%d+)")
+                    if minimum and maximum then
+                        Settings.ServerMinPlayers = math.clamp(tonumber(minimum) or 1, 1, 20)
+                        Settings.ServerMaxPlayers = math.clamp(tonumber(maximum) or 12, Settings.ServerMinPlayers, 20)
+                    end
+                end,
+                { "1-12", "3-12", "5-12", "7-12", "9-12" })
+            addCycle("Hop Bounty Range", function() return Settings.HopBountyRange end,
+                function(value) Settings.HopBountyRange = value end,
+                { ">3m", ">5m", ">10m", ">15m", ">25m", ">35m", ">50m" })
+            addStepper("Max Stay Per Server", function() return Settings.MaxStaySeconds end,
+                function(value) Settings.MaxStaySeconds = value end, 60, 1800, 30, "s")
+            addAction("Current Server ID", "COPY ID", function()
+                if type(setclipboard) == "function" then pcall(setclipboard, game.JobId) end
+            end)
+            addAction("Manual Server Hop", "HOP SERVER", function() SafeCall(DoServerHop) end)
+
+        elseif category == "Settings" then
+            addSection("Movement and performance")
+            addToggle("Water Walk", function() return Settings.WalkOnWater end, function(value)
+                if value then StartWalkOnWater() else StopWalkOnWater() end
+            end)
+            addToggle("FPS Boost", function() return Settings.FPSBoost end, function(value)
+                if value then PerformanceController.Start() else PerformanceController.Stop() end
+            end)
+            addSection("Configuration")
+            addToggle("Auto Save Config", function() return Settings.AutoSaveConfig end, function(value)
+                Settings.AutoSaveConfig = value
+                if value then SaveConfiguration() end
+            end)
+            addToggle("Auto Load Config (next launch)", function() return Settings.AutoLoadConfig end,
+                function(value) Settings.AutoLoadConfig = value end)
+            addAction("Save settings now", "SAVE", function()
+                Settings.AutoSaveConfig = true
+                SaveConfiguration()
+                ConfigDirty = true
+                SaveSettingsConfig()
+            end)
+        end
+    end
+
+    for name, button in pairs(categoryButtons) do
+        TrackConnection(button.Activated:Connect(function() renderCategory(name) end))
+    end
+    TrackConnection(OptionsButton.Activated:Connect(function()
+        Panel.Visible = false
+        OptionsPanel.Visible = true
+        renderCategory(activeCategory)
+    end))
+    TrackConnection(CloseOptionsButton.Activated:Connect(function()
+        OptionsPanel.Visible = false
+        Panel.Visible = true
+    end))
+    TrackConnection(StartOptionButton.Activated:Connect(function() SetBountyRunning(true) end))
+    TrackConnection(PauseOptionButton.Activated:Connect(function() SetBountyRunning(false) end))
+
+    SetBountyRunning = function(enabled)
+        enabled = enabled == true
+        if Settings.AutoBounty == enabled then return end
+        Settings.AutoBounty = enabled
+        StartButton.Visible = false
+        if enabled then
+            TraversalAssist.Start()
+            NoTargetSince = os.clock()
+            ServerEnteredAt = os.clock()
+            MaxStayHopPending = false
+            UpdateStatus("HUNTING")
+        else
+            ClearTarget(false)
+            Runtime.Fleeing = false
+            ClearFlight()
+            RestoreCollision()
+            TraversalAssist.Stop()
+            UpdateStatus("IDLE")
+        end
+        SaveConfiguration()
+        UpdateHUD()
+    end
+
+    renderCategory(activeCategory)
+end
+
+TrackConnection(StartButton.MouseButton1Click:Connect(function()
+    SetBountyRunning(not Settings.AutoBounty)
 end))
 
 -- The top status pill doubles as the run/pause switch, keeping the compact
 -- three-button dashboard layout from the reference image.
 TrackConnection(StatusPill.Activated:Connect(function()
-    Settings.AutoBounty = not Settings.AutoBounty
-    StartButton.Visible = not Settings.AutoBounty
-    if not Settings.AutoBounty then
-        ClearTarget(false)
-        TraversalAssist.Stop()
-        UpdateStatus("IDLE")
-    else
-        TraversalAssist.Start()
-        NoTargetSince = os.clock()
-        ServerEnteredAt = os.clock()
-        MaxStayHopPending = false
-        UpdateStatus("HUNTING")
-    end
-    UpdateHUD()
+    SetBountyRunning(not Settings.AutoBounty)
 end))
 
 TrackConnection(SkipButton.MouseButton1Click:Connect(function()

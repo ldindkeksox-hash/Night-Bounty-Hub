@@ -141,7 +141,7 @@ local AimController = {
     LastScanAt = 0,
     SampleRoot = nil,
     Samples = {},
-    FOVCircle = nil,
+    HeldSkillKeys = {},
     HookInstalled = false,
 }
 local CombatRisk = false
@@ -323,16 +323,22 @@ do
         if UserInputService:GetFocusedTextBox() then return end
         local keyName = input.KeyCode.Name
         if IsSkillKey(keyName) then
+            AimController.HeldSkillKeys[keyName] = true
             AimController.LastAction = "skill"
             AimController.LastSkillKey = keyName
             AimController.SkillActiveUntil = os.clock() + 0.45
-        elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.R then
+        elseif (input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.R)
+            and next(AimController.HeldSkillKeys) == nil then
             AimController.LastAction = "m1r"
             AimController.M1ActiveUntil = os.clock() + 0.5
             AimController.SkillActiveUntil = 0
         end
     end))
+    TrackConnection(UserInputService.InputEnded:Connect(function(input)
+        AimController.HeldSkillKeys[input.KeyCode.Name] = nil
+    end))
     TrackConnection(UserInputService.WindowFocusReleased:Connect(function()
+        table.clear(AimController.HeldSkillKeys)
         AimController.SkillActiveUntil = 0
         AimController.M1ActiveUntil = 0
     end))
@@ -489,6 +495,13 @@ do
                 return oldModuleIndex[key]
             end
             return realStore[key]
+        end
+        mt.__newindex = function(self, key, value)
+            if key == "Hit" or key == "Target" then
+                realStore[key] = value
+            else
+                rawset(self, key, value)
+            end
         end
         setreadonly(mt, true)
     end)

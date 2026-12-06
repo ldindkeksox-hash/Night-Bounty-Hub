@@ -1687,8 +1687,6 @@ end
 
 local function TryFastAttack()
     if not Settings.AutoAttack or not CurrentTarget then return end
-    -- The chase loop runs frequently; throttle M1 to avoid rapid-fire punches.
-    if os.clock() - LastM1At < Settings.M1Interval then return end
     local character = GetCharacter(LocalPlayer)
     local myRoot = GetRoot(LocalPlayer)
     local targetCharacter = GetCharacter(CurrentTarget)
@@ -1701,6 +1699,10 @@ local function TryFastAttack()
 
     local equipped = GetEquippedTool()
     if not equipped and not character:FindFirstChild("EquippedWeapon") then return end
+
+    -- Slow only melee punches; keep the faster M1 cadence for other tool types.
+    local attackInterval = equipped and equipped.ToolTip == "Melee" and 2.5 or Settings.M1Interval
+    if os.clock() - LastM1At < attackInterval then return end
     LastM1At = os.clock()
     AimController.LastAction = "m1r"
     AimController.M1ActiveUntil = os.clock() + 0.5

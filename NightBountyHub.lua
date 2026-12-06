@@ -2547,6 +2547,147 @@ local function TryAutoSkills()
     LastSkillAt = os.clock()
 end
 
+-- Optional Dragonstorm firing. This uses the game's current client combat
+-- controller validator; it is version-dependent and remains disabled by default.
+do
+    local Dragon = { Ready = false, ShootFunc = nil, Index = nil }
+
+    local function InitDragonstorm()
+        if Dragon.Ready or type(debug) ~= "table"
+            or type(debug.getupvalues) ~= "function"
+            or type(debug.getupvalue) ~= "function"
+            or type(debug.setupvalue) ~= "function" then
+            return
+        end
+
+        local ok = pcall(function()
+            local controllers = ReplicatedStorage:FindFirstChild("Controllers")
+            local moduleScript = controllers and controllers:FindFirstChild("CombatController")
+            if not moduleScript then return end
+            local controller = require(moduleScript)
+            if type(controller) ~= "table" or type(controller.Attack) ~= "function" then return end
+
+            for _, value in ipairs(debug.getupvalues(controller.Attack)) do
+                if type(value) == "function" then
+                    for index, upvalue in ipairs(debug.getupvalues(value)) do
+                        if upvalue == 727595 then
+                            Dragon.ShootFunc = value
+                            Dragon.Index = {
+                                u25 = index - 3, u21 = index - 2, u24 = index - 1,
+                                u20 = index, u22 = index + 1, u23 = index + 2, u26 = index + 3,
+                            }
+                            break
+                        end
+                    end
+                    if Dragon.ShootFunc then break end
+                end
+            end
+        end)
+        Dragon.Ready = ok and Dragon.ShootFunc ~= nil
+    end
+
+    local function FireDragonstormShot(position, hitPart)
+        if not Dragon.Ready or not Dragon.ShootFunc or not Dragon.Index then return false end
+        local idx = Dragon.Index
+        local u20 = debug.getupvalue(Dragon.ShootFunc, idx.u20)
+        local u21 = debug.getupvalue(Dragon.ShootFunc, idx.u21)
+        local u22 = debug.getupvalue(Dragon.ShootFunc, idx.u22)
+        local u23 = debug.getupvalue(Dragon.ShootFunc, idx.u23)
+        local u24 = debug.getupvalue(Dragon.ShootFunc, idx.u24)
+        local u25 = debug.getupvalue(Dragon.ShootFunc, idx.u25)
+        local u26 = debug.getupvalue(Dragon.ShootFunc, idx.u26)
+        if type(u20) ~= "number" or type(u21) ~= "number" or type(u22) ~= "number"
+            or type(u23) ~= "number" or type(u24) ~= "number" or type(u25) ~= "number"
+            or type(u26) ~= "number" or u22 == 0 or u23 == 0 then
+            return false
+        end
+
+        local u79 = u25 * u21
+        local u80 = (u24 * u21 + u25 * u20) % u22
+        u80 = (u80 * u22 + u79) % u23
+        u24 = math.floor(u80 / u22)
+        u25 = u80 - u24 * u22
+        u26 += 1
+        debug.setupvalue(Dragon.ShootFunc, idx.u24, u24)
+        debug.setupvalue(Dragon.ShootFunc, idx.u25, u25)
+        debug.setupvalue(Dragon.ShootFunc, idx.u26, u26)
+
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local validator = remotes and remotes:FindFirstChild("Validator2")
+        local net = GetNet()
+        local shootEvent = net and net:FindFirstChild("RE/ShootGunEvent")
+        if not validator or not shootEvent then return false end
+        validator:FireServer(math.floor(u80 / u23 * 16777215), u26)
+        shootEvent:FireServer(position, { hitPart })
+        return true
+    end
+
+    TrackThread(task.spawn(function()
+        while Alive() do
+            if Settings.Dragonstorm and Settings.AutoBounty then
+                if not Dragon.Ready then
+                    InitDragonstorm()
+                else
+                    local character = GetCharacter(LocalPlayer)
+                    local tool = character and character:FindFirstChildOfClass("Tool")
+                    local targetRoot = CurrentTarget and GetRoot(CurrentTarget)
+                    local myRoot = GetRoot(LocalPlayer)
+                    if tool and tool.Name == "Dragonstorm" and targetRoot and myRoot
+                        and (targetRoot.Position - myRoot.Position).Magnitude <= 450
+                        and not GravityTeleportBusy then
+                        SafeCall(FireDragonstormShot, targetRoot.Position, targetRoot)
+                    end
+                end
+            end
+            task.wait(0.08)
+        end
+    end))
+end
+
+-- Optional Void Fruit M1 mode, off by default. It uses the fruit tool's
+-- LeftClickRemote and the fruit-specific maximum combo value.
+do
+    local function FindFruitTool()
+        for _, container in ipairs({ GetCharacter(LocalPlayer), LocalPlayer:FindFirstChild("Backpack") }) do
+            if container then
+                for _, tool in ipairs(container:GetChildren()) do
+                    if tool:IsA("Tool") and tool.ToolTip == "Blox Fruit" then return tool end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function GetFruitMaxCombo(tool)
+        if not tool then return 5 end
+        local name = tool.Name
+        if name == "T-Rex-T-Rex" then return 4 end
+        if name == "Blade-Blade" then return 2 end
+        if name == "Pain-Pain" or name == "Control-Control" then return 4 end
+        if name == "Gas-Gas" then return 5 end
+        if name == "Dragon-Dragon" then
+            local character = GetCharacter(LocalPlayer)
+            return character and character:FindFirstChild("DragonHybrid") and 5 or 3
+        end
+        return 5
+    end
+
+    TrackThread(task.spawn(function()
+        while Alive() do
+            task.wait(0.1)
+            if Settings.VoidFruitM1 and Settings.AutoBounty then
+                local fruit = FindFruitTool()
+                local remote = fruit and fruit:FindFirstChild("LeftClickRemote")
+                if remote and remote:IsA("RemoteEvent") then
+                    SafeCall(function()
+                        remote:FireServer(Vector3.new(9e30, 9e30, 9e30), GetFruitMaxCombo(fruit), true)
+                    end)
+                end
+            end
+        end
+    end))
+end
+
 local function UpdateChase()
     if not Settings.AutoBounty or not CurrentTarget then
         StopMovement()

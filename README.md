@@ -8,14 +8,14 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - The window remains exactly 520 × 356 px; the existing cards, button rows, positions and control dimensions are retained while the visual skin and micro-animations are updated.
 - Settings persistence follows the Nidal Hub pattern: loads from `NightBountyHub.json`, saves option changes automatically, and restores them on the next launch. `AutoBounty` always resets to paused; active target/session state is never restored.
 - Session bounty, elapsed time, kills and current target details remain on the same compact dashboard.
-- Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently flies toward them.
+- Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently approaches using the Nidal-style WalkSpeed+jump controller.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
 - `VIEW ON/OFF` button to toggle spectating without disabling target selection or chase.
 - Optional long-range Gravity F rush when a Gravity fruit is equipped; after the fruit movement ends, the regular Nidal-style WalkSpeed chase takes over. `G-TP ON/OFF` toggles it.
 - Target filtering for living players, PvP-enabled status, safe-zone markers, same-team players and configurable level/distance limits.
 - Target lock timeout and temporary skip list.
 - Auto-equip preference for a selected weapon family (Melee by default).
-- Target chase uses Nidal Hub's WalkSpeed enforcement pattern at `250`, with continuous forward movement and an automatic jump on landing. Normal chase no longer uses `LinearVelocity`, anti-gravity, forced CFrame steering or noclip.
+- Target chase uses Nidal Hub's WalkSpeed enforcement pattern at `250`, with continuous forward movement and an automatic jump on landing. Movement input is applied at `PreSimulation` so the default PlayerModule is less likely to overwrite it. Normal chase no longer uses `LinearVelocity`, anti-gravity, forced CFrame steering or noclip.
 - Optional PvP enable, Buso, Ken, V3, Soru, fast attack, skill-key input and low-health escape.
 - Server-browser hop with staggered parallel page scanning, one retry per failed page, random selection from matching servers, fallback filters when the preferred player/region range has no match, and a visited-server list to reduce repeat hops.
 - Hop execution is asynchronous so the UI does not freeze; bounty scanning pauses while a hop is in progress, and teleport-init failures/timeouts are surfaced in the HUD.

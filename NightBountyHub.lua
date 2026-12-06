@@ -282,6 +282,8 @@ local function SaveConfiguration()
 end
 
 local hadSavedConfig = LoadSettingsConfig()
+-- Gravity F is temporarily kept OFF while the Nidal-style ground chase is tested.
+Settings.GravityTP = false
 ConfigReady = true
 local fingerprintOk, initialFingerprint = pcall(function()
     return HttpService:JSONEncode(CollectSettingsConfig())
@@ -1076,6 +1078,62 @@ local SpeedBoostController = {
     Stopping = false,
 }
 
+local AutoMoveController = {
+    Controls = nil,
+    ControlsDisabled = false,
+    LastLookupAt = 0,
+}
+
+local function GetDefaultPlayerControls()
+    if AutoMoveController.Controls then return AutoMoveController.Controls end
+    if os.clock() - AutoMoveController.LastLookupAt < 1 then return nil end
+    AutoMoveController.LastLookupAt = os.clock()
+
+    local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+    local playerModuleScript = playerScripts and playerScripts:FindFirstChild("PlayerModule")
+    if not playerModuleScript then return nil end
+
+    local okModule, playerModule = pcall(require, playerModuleScript)
+    if not okModule or type(playerModule) ~= "table"
+        or type(playerModule.GetControls) ~= "function" then
+        return nil
+    end
+
+    local okControls, controls = pcall(function()
+        return playerModule:GetControls()
+    end)
+    if okControls and controls then
+        AutoMoveController.Controls = controls
+        return controls
+    end
+    return nil
+end
+
+local function SetAutoMoveControls(automatic)
+    if automatic then
+        if AutoMoveController.ControlsDisabled then return true end
+        local controls = GetDefaultPlayerControls()
+        if not controls then return false end
+
+        local ok = pcall(function() controls:Disable() end)
+        if ok then
+            AutoMoveController.ControlsDisabled = true
+            return true
+        end
+        return false
+    end
+
+    if AutoMoveController.ControlsDisabled then
+        local controls = AutoMoveController.Controls
+        local ok = controls and pcall(function() controls:Enable() end)
+        AutoMoveController.ControlsDisabled = false
+        if not ok then
+            AutoMoveController.Controls = nil
+        end
+    end
+    return true
+end
+
 local function StopSpeedBoost()
     local controller = SpeedBoostController
     local humanoid = controller.Humanoid
@@ -1120,6 +1178,7 @@ local function EnsureNidalSpeedBoost(humanoid)
 end
 
 local function StopMovement()
+    SetAutoMoveControls(false)
     StopSpeedBoost()
     local velocity = Runtime.Flight.Velocity
     if velocity then velocity.VectorVelocity = Vector3.zero end
@@ -2867,6 +2926,7 @@ end))
 
 TrackConnection(LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.3)
+    SetAutoMoveControls(false)
     RestoreCollision()
     ClearFlight()
     StopSpeedBoost()
@@ -2910,6 +2970,7 @@ TrackConnection(RunService.PreSimulation:Connect(function()
     local root = GetRoot(LocalPlayer)
 
     if not Settings.AutoBounty or not target or Runtime.Fleeing or GravityTeleportBusy then
+        SetAutoMoveControls(false)
         if SpeedBoostController.Humanoid then
             if humanoid then pcall(function() humanoid:Move(Vector3.zero, false) end) end
             StopSpeedBoost()
@@ -2919,11 +2980,19 @@ TrackConnection(RunService.PreSimulation:Connect(function()
 
     local targetRoot = GetRoot(target)
     if not humanoid or not root or humanoid.Health <= 0 or not targetRoot then
+        SetAutoMoveControls(false)
         if humanoid then pcall(function() humanoid:Move(Vector3.zero, false) end) end
         return
     end
 
-    if not EnsureNidalSpeedBoost(humanoid) then return end
+    if not EnsureNidalSpeedBoost(humanoid) then
+        SetAutoMoveControls(false)
+        return
+    end
+
+    -- Temporarily stop Roblox's normal control module from overwriting the
+    -- automated Move() command. Camera/spectator controls remain available.
+    SetAutoMoveControls(true)
     humanoid.AutoRotate = true
 
     local away = root.Position - targetRoot.Position
@@ -2937,22 +3006,19 @@ TrackConnection(RunService.PreSimulation:Connect(function()
     local horizontalDistance = horizontal.Magnitude
 
     if horizontalDistance > 8 then
+        -- false means the direction is in world space, not relative to the camera.
         humanoid:Move(horizontal.Unit, false)
     else
         humanoid:Move(Vector3.zero, false)
     end
 
-    -- Nidal's boost is most effective when moving forward while jumping.
-    -- Re-trigger jump only after landing; no teleport or forced CFrame changes.
+    -- Keep forward movement active while triggering a real Humanoid jump state.
     if horizontalDistance > 18
         and humanoid.FloorMaterial ~= Enum.Material.Air
         and os.clock() - SpeedBoostController.LastJumpAt >= 0.82 then
         SpeedBoostController.LastJumpAt = os.clock()
-        humanoid.Jump = true
-        task.delay(0.12, function()
-            if humanoid and humanoid.Parent then
-                humanoid.Jump = false
-            end
+        pcall(function()
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
         end)
     end
 end))

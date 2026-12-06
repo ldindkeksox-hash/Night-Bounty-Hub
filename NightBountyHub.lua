@@ -77,7 +77,6 @@ local Settings = {
     AimM1 = true,
     AimSkills = true,
     AimPrediction = true,
-    AimFOV = 150,
     Aim360 = true,
     AimMethod = "Closest Player",
     AimTargetPlayers = true,
@@ -362,16 +361,11 @@ do
         if not camera or not myRoot then return nil end
 
         local method = Settings.AimMethod or "Closest Player"
-        local mousePosition = UserInputService:GetMouseLocation()
 
         local function IsAllowed(part)
             if not part then return false end
             local _, onScreen = camera:WorldToViewportPoint(part.Position)
-            if method == "Closest to Mouse" then
-                if not onScreen then return false end
-                local point = camera:WorldToViewportPoint(part.Position)
-                return (Vector2.new(point.X, point.Y) - mousePosition).Magnitude <= Settings.AimFOV
-            end
+            -- No cursor-follow/FOV mode; 360° Aim only changes off-screen eligibility.
             return onScreen or Settings.Aim360
         end
 
@@ -393,13 +387,7 @@ do
             if player ~= LocalPlayer and IsTargetValid(player) then
                 local part = GetAimPart(player)
                 if IsAllowed(part) then
-                    local score
-                    if method == "Closest to Mouse" then
-                        local point = camera:WorldToViewportPoint(part.Position)
-                        score = (Vector2.new(point.X, point.Y) - mousePosition).Magnitude
-                    else
-                        score = (part.Position - myRoot.Position).Magnitude
-                    end
+                    local score = (part.Position - myRoot.Position).Magnitude
                     if score < bestScore then
                         bestScore = score
                         bestPart = part
@@ -1920,7 +1908,7 @@ local AimConfigButton = New("TextButton", KenRow, {
     BorderSizePixel = 0,
     AutoButtonColor = false,
     Font = Enum.Font.GothamBold,
-    Text = "AIM CONFIG",
+    Text = "AIMBOT MENU",
     TextColor3 = Color3.fromRGB(232, 224, 255),
     TextSize = 8,
 })
@@ -1942,7 +1930,7 @@ local AimConfigPage = New("Frame", Panel, {
     Visible = false,
     ZIndex = 30,
 })
-local AimConfigTitle = MakeLabel(AimConfigPage, "AIM SETTINGS", UDim2.fromOffset(8, 0), UDim2.fromOffset(260, 24),
+local AimConfigTitle = MakeLabel(AimConfigPage, "AIMBOT SETTINGS", UDim2.fromOffset(8, 0), UDim2.fromOffset(260, 24),
     Enum.Font.GothamBold, 13, Color3.fromRGB(241, 238, 255))
 AimConfigTitle.ZIndex = 31
 local AimConfigBackButton = New("TextButton", AimConfigPage, {
@@ -2140,7 +2128,7 @@ local MethodPopupStroke = New("UIStroke", MethodPopup, { Color = Color3.fromRGB(
 New("UIGradient", MethodPopupStroke, {
     Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
 })
-local MethodValues = { "Closest Player", "Closest to Mouse", "Selected Player" }
+local MethodValues = { "Closest Player", "Selected Player" }
 local MethodOptionButtons = {}
 for index, methodName in ipairs(MethodValues) do
     local option = New("TextButton", MethodPopup, {
@@ -2651,10 +2639,6 @@ function Runtime.Stop()
     StopWalkOnWater()
     pcall(function() AccentSweep:Cancel() end)
     pcall(function() PanelBorderSweep:Cancel() end)
-    if AimController.FOVCircle then
-        pcall(function() AimController.FOVCircle:Remove() end)
-        AimController.FOVCircle = nil
-    end
     if Screen and Screen.Parent then Screen:Destroy() end
     if ENV.__NightBountyRuntime == Runtime then ENV.__NightBountyRuntime = nil end
 end

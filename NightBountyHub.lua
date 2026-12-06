@@ -2073,6 +2073,8 @@ local function StopWalkOnWater()
     RestoreWalkOnWater()
 end
 
+local PerformanceController = {}
+do
 -- Reversible, local-only graphics optimization modelled on RJR's queued FPS
 -- optimization. It never removes characters, tools, hitboxes or remotes.
 local FPSBoost = {
@@ -2203,16 +2205,19 @@ local function SetFPSBoost(enabled)
         FPSBoost.Worker = RunService.Heartbeat:Connect(FPSDrain)
     end
 end
-local function StartFPSBoost()
+function PerformanceController.Start()
     Settings.FPSBoost = true
     SetFPSBoost(true)
 end
-local function StopFPSBoost()
+function PerformanceController.Stop()
     Settings.FPSBoost = false
     SetFPSBoost(false)
 end
-if Settings.FPSBoost then StartFPSBoost() end
+end
+if Settings.FPSBoost then PerformanceController.Start() end
 
+local ESPController = {}
+do
 -- ESP for player targets: all display elements are controlled by the supplied flags.
 local ESPObjects = {}
 local function RemovePlayerESP(player)
@@ -2373,6 +2378,13 @@ TrackThread(task.spawn(function()
     end
 end))
 TrackConnection(Players.PlayerRemoving:Connect(RemovePlayerESP))
+
+function ESPController.Stop()
+    for player in pairs(ESPObjects) do
+        RemovePlayerESP(player)
+    end
+end
+end
 
 -- Restore the saved Walk on Water preference on launch.
 if Settings.WalkOnWater then
@@ -4334,9 +4346,9 @@ function Runtime.Stop()
     TraversalAssist.Stop()
     StopTargetSpectate()
     StopWalkOnWater()
-    StopFPSBoost()
+    PerformanceController.Stop()
     Settings.ESP = false
-    for player in pairs(ESPObjects) do RemovePlayerESP(player) end
+    ESPController.Stop()
     pcall(function() AccentSweep:Cancel() end)
     pcall(function() PanelBorderSweep:Cancel() end)
     if Screen and Screen.Parent then Screen:Destroy() end

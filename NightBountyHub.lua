@@ -4019,7 +4019,8 @@ UpdateHUD = function()
 end
 
 local SetBountyRunning
-local function BuildOptionsPanel()
+do
+    local BuildOptionsPanel = function()
     local OptionsPanel = New("Frame", Screen, {
         Name = "OptionsPanel",
         AnchorPoint = Vector2.new(0.5, 0.5),
@@ -4425,9 +4426,10 @@ local function BuildOptionsPanel()
     end
 
     renderCategory(activeCategory)
-end
+    end
 
-BuildOptionsPanel()
+    BuildOptionsPanel()
+end
 
 TrackConnection(StartButton.MouseButton1Click:Connect(function()
     SetBountyRunning(not Settings.AutoBounty)

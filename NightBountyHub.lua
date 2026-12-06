@@ -74,11 +74,14 @@ local Settings = {
     AutoV3 = false,
     AutoV4 = false,
     WalkOnWater = false,
-    AimM1 = false,
-    AimSkills = false,
-    AimPrediction = false,
+    AimM1 = true,
+    AimSkills = true,
+    AimPrediction = true,
     AimFOV = 150,
-    Aim360 = false,
+    Aim360 = true,
+    AimMethod = "Closest Player",
+    AimTargetPlayers = true,
+    AimSkillKeys = { Z = true, X = true, C = true, V = true, F = true },
     AutoSoru = false,
     AutoFlee = true,
     ESP = false,
@@ -134,6 +137,7 @@ local AimController = {
     LastAction = "m1r",
     LastSkillKey = nil,
     SkillActiveUntil = 0,
+    M1ActiveUntil = 0,
     LastScanAt = 0,
     SampleRoot = nil,
     Samples = {},
@@ -312,7 +316,7 @@ end
 -- The target lock follows the Auto Bounty target when one exists.
 do
     local function IsSkillKey(keyName)
-        return keyName == "Z" or keyName == "X" or keyName == "C" or keyName == "V" or keyName == "F"
+        return Settings.AimSkillKeys[keyName] == true
     end
 
     TrackConnection(UserInputService.InputBegan:Connect(function(input)
@@ -324,6 +328,7 @@ do
             AimController.SkillActiveUntil = os.clock() + 0.45
         elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.R then
             AimController.LastAction = "m1r"
+            AimController.M1ActiveUntil = os.clock() + 0.5
             AimController.SkillActiveUntil = 0
         end
     end))
@@ -340,41 +345,63 @@ do
     end
 
     local function FindAimTarget()
-        if CurrentTarget and IsTargetValid(CurrentTarget) then
-            local part = GetAimPart(CurrentTarget)
-            if part then
-                AimController.TargetPlayer = CurrentTarget
-                return part
-            end
+        if not Settings.AimTargetPlayers then
+            AimController.TargetPlayer = nil
+            return nil
         end
 
         local camera = Workspace.CurrentCamera
         local myRoot = GetRoot(LocalPlayer)
         if not camera or not myRoot then return nil end
-        local mousePosition = UserInputService:GetMouseLocation()
-        local bestPart, bestPlayer, bestScreenDistance = nil, nil, Settings.AimFOV
 
+        local method = Settings.AimMethod or "Closest Player"
+        local mousePosition = UserInputService:GetMouseLocation()
+
+        local function IsAllowed(part)
+            if not part then return false end
+            local _, onScreen = camera:WorldToViewportPoint(part.Position)
+            if method == "Closest to Mouse" then
+                if not onScreen then return false end
+                local point = camera:WorldToViewportPoint(part.Position)
+                return (Vector2.new(point.X, point.Y) - mousePosition).Magnitude <= Settings.AimFOV
+            end
+            return onScreen or Settings.Aim360
+        end
+
+        if method == "Selected Player" then
+            local player = CurrentTarget
+            if player and IsTargetValid(player) then
+                local part = GetAimPart(player)
+                if IsAllowed(part) then
+                    AimController.TargetPlayer = player
+                    return part
+                end
+            end
+            AimController.TargetPlayer = nil
+            return nil
+        end
+
+        local bestPart, bestPlayer, bestScore = nil, nil, math.huge
         for _, player in ipairs(Players:GetPlayers()) do
             if player ~= LocalPlayer and IsTargetValid(player) then
                 local part = GetAimPart(player)
-                if part then
-                    local screenPoint, visible = camera:WorldToViewportPoint(part.Position)
-                    if visible or Settings.Aim360 then
-                        local screenDistance
-                        if visible then
-                            screenDistance = (Vector2.new(screenPoint.X, screenPoint.Y) - mousePosition).Magnitude
-                        elseif Settings.Aim360 then
-                            screenDistance = (part.Position - myRoot.Position).Magnitude / 100
-                        end
-                        if screenDistance and screenDistance < bestScreenDistance then
-                            bestScreenDistance = screenDistance
-                            bestPart = part
-                            bestPlayer = player
-                        end
+                if IsAllowed(part) then
+                    local score
+                    if method == "Closest to Mouse" then
+                        local point = camera:WorldToViewportPoint(part.Position)
+                        score = (Vector2.new(point.X, point.Y) - mousePosition).Magnitude
+                    else
+                        score = (part.Position - myRoot.Position).Magnitude
+                    end
+                    if score < bestScore then
+                        bestScore = score
+                        bestPart = part
+                        bestPlayer = player
                     end
                 end
             end
         end
+
         AimController.TargetPlayer = bestPlayer
         return bestPart
     end
@@ -428,18 +455,7 @@ do
         return part.Position
     end
 
-    -- Optional FOV circle, matching the Nidal Hub aim-radius control.
-    pcall(function()
-        if type(Drawing) == "table" and type(Drawing.new) == "function" then
-            local circle = Drawing.new("Circle")
-            circle.Visible = false
-            circle.Color = Color3.fromRGB(90, 190, 255)
-            circle.Radius = Settings.AimFOV
-            circle.Thickness = 1.5
-            circle.Filled = false
-            AimController.FOVCircle = circle
-        end
-    end)
+    -- No cursor-following FOV ring is created: 360° Aim controls off-screen eligibility.
 
     -- Patch the game's shared Mouse module for skill code that reads Mouse.Hit/Target.
     pcall(function()
@@ -485,7 +501,9 @@ do
             if Alive() and self == mouse then
                 local part = AimController.TargetPart
                 local skillActive = IsSkillAimActive()
-                local m1Active = Settings.AimM1 and AimController.LastAction == "m1r"
+                local m1Active = Settings.AimM1
+                    and AimController.LastAction == "m1r"
+                    and os.clock() <= AimController.M1ActiveUntil
                 local allowed = part and part.Parent and (m1Active or skillActive)
 
                 if allowed then
@@ -507,13 +525,12 @@ do
         AimController.HookInstalled = true
     end)
 
-    TrackConnection(RunService.RenderStepped:Connect(function(deltaTime)
+    TrackConnection(RunService.RenderStepped:Connect(function()
         local enabled = Settings.AimM1 or Settings.AimSkills
         if not enabled then
             AimController.TargetPart = nil
             AimController.TargetPlayer = nil
             AimController.SkillActiveUntil = 0
-            if AimController.FOVCircle then AimController.FOVCircle.Visible = false end
             return
         end
 
@@ -521,24 +538,7 @@ do
             AimController.LastScanAt = os.clock()
             AimController.TargetPart = FindAimTarget()
         end
-
-        -- Aim at Night Bounty's selected target rather than a nearby player
-        -- under the cursor. The spectator camera already frames that target.
-        local aimPart = AimController.TargetPart
-        local camera = Workspace.CurrentCamera
-        if aimPart and aimPart.Parent and camera and not CameraController.Active then
-            local aimPosition = GetAimPosition(aimPart, IsSkillAimActive())
-            local desired = CFrame.lookAt(camera.CFrame.Position, aimPosition)
-            local alpha = 1 - math.exp(-14 * math.max(deltaTime, 0))
-            camera.CFrame = camera.CFrame:Lerp(desired, alpha)
-        end
-
-        local circle = AimController.FOVCircle
-        if circle then
-            circle.Visible = true
-            circle.Radius = Settings.AimFOV
-            circle.Position = UserInputService:GetMouseLocation()
-        end
+        -- Silent aim never rotates the camera or draws a cursor-following ring.
     end))
 end
 
@@ -1141,6 +1141,8 @@ local function TryFastAttack()
     local equipped = GetEquippedTool()
     if not equipped and not character:FindFirstChild("EquippedWeapon") then return end
     LastM1At = os.clock()
+    AimController.LastAction = "m1r"
+    AimController.M1ActiveUntil = os.clock() + 0.5
 
     -- Nidal Hub's fruit-M1 pattern, narrowed to the currently selected bounty target.
     if equipped and equipped.ToolTip == "Blox Fruit" then

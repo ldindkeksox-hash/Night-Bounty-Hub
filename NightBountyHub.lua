@@ -1351,6 +1351,7 @@ local function StopSpeedBoost()
     controller.Humanoid = nil
     controller.OriginalWalkSpeed = nil
     controller.LastJumpAt = 0
+    controller.LastAirJumpAt = 0
     controller.Stopping = false
 end
 

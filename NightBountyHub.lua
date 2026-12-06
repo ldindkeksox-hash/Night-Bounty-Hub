@@ -2314,8 +2314,19 @@ local function TryAutoFlee()
     local root = GetRoot(LocalPlayer)
     if not humanoid or not root or humanoid.Health <= 0 then return false end
     local percent = (humanoid.Health / math.max(humanoid.MaxHealth, 1)) * 100
-    if percent > Settings.FleeHP then
-        Runtime.Fleeing = false
+    local recoverAt = math.max(Settings.FleeHP, tonumber(Settings.GravityFleeRecoverHP) or 90)
+
+    -- Hysteresis: start fleeing at AutoFleeHP, but do not resume the chase
+    -- until the configured recovery percentage has been reached.
+    if Runtime.Fleeing then
+        if percent >= recoverAt then
+            Runtime.Fleeing = false
+            ClearFlight()
+            RestoreCollision()
+            LastStatus = "CHASING"
+            return false
+        end
+    elseif percent > Settings.FleeHP then
         return false
     end
 

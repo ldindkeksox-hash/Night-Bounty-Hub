@@ -101,6 +101,7 @@ local Settings = {
     AttackRange = 35,
     M1Interval = 1.2,
     HoldWeapon = "Melee",
+    SelectTeam = "Pirates",
     AutoEquip = true,
     ServerRegion = "Random",
     ServerMaxPlayers = 12,
@@ -307,6 +308,7 @@ if InjectedConfig then
         ESP = "ESP",
         WaterWalk = "WalkOnWater",
         HoldWeapon = "HoldWeapon",
+        SelectTeam = "SelectTeam",
         LockTime = "TargetLockSeconds",
         ServerRegion = "ServerRegion",
     }
@@ -340,6 +342,13 @@ if InjectedConfig then
             end
         end
         return result
+    end
+
+    if InjectedConfig.SelectTeam ~= nil then
+        local selectedTeam = tostring(InjectedConfig.SelectTeam)
+        if selectedTeam == "Pirates" or selectedTeam == "Marines" then
+            Settings.SelectTeam = selectedTeam
+        end
     end
 
     Settings.SkillKeys = {
@@ -1753,6 +1762,32 @@ local function SkipCurrentTarget()
         ClearTarget(false)
     end
 end
+
+local function ApplySelectedTeam()
+    local teamName = Settings.SelectTeam
+    if teamName ~= "Pirates" and teamName ~= "Marines" then return false end
+    local currentTeam = LocalPlayer.Team
+    if currentTeam and currentTeam.Name == teamName then return true end
+    local commF = GetCommF()
+    if not commF then return false end
+    pcall(function() commF:InvokeServer("SetTeam", teamName) end)
+    pcall(function() commF:InvokeServer("SetTeam2", teamName) end)
+    return true
+end
+
+TrackThread(task.spawn(function()
+    local deadline = os.clock() + 20
+    local nextTry = 0
+    while Alive() and os.clock() < deadline do
+        local currentTeam = LocalPlayer.Team
+        if currentTeam and currentTeam.Name == Settings.SelectTeam then break end
+        if os.clock() >= nextTry then
+            ApplySelectedTeam()
+            nextTry = os.clock() + 1.5
+        end
+        task.wait(0.2)
+    end
+end))
 
 local function ReadCombatStatus()
     local character = GetCharacter(LocalPlayer)

@@ -334,6 +334,7 @@ do
     end))
     TrackConnection(UserInputService.WindowFocusReleased:Connect(function()
         AimController.SkillActiveUntil = 0
+        AimController.M1ActiveUntil = 0
     end))
 
     local function GetAimPart(player)

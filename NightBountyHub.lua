@@ -1764,11 +1764,12 @@ local function TryFastAttack()
     if distance > math.min(Settings.AttackRange, 35) then return end
 
     local equipped = GetEquippedTool()
+    -- Do not send automatic M1 / punch hits while a Melee tool is equipped.
+    -- ALL SKILLS (Z/X/C) remains independent and continues to work.
+    if equipped and equipped.ToolTip == "Melee" then return end
     if not equipped and not character:FindFirstChild("EquippedWeapon") then return end
 
-    -- Slow only melee punches; keep the faster M1 cadence for other tool types.
-    local attackInterval = equipped and equipped.ToolTip == "Melee" and 2.5 or Settings.M1Interval
-    if os.clock() - LastM1At < attackInterval then return end
+    if os.clock() - LastM1At < Settings.M1Interval then return end
     LastM1At = os.clock()
     AimController.LastAction = "m1r"
     AimController.M1ActiveUntil = os.clock() + 0.5

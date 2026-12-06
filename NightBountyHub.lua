@@ -281,6 +281,12 @@ end
 
 local hadSavedConfig = LoadSettingsConfig()
 ConfigReady = true
+local fingerprintOk, initialFingerprint = pcall(function()
+    return HttpService:JSONEncode(CollectSettingsConfig())
+end)
+if fingerprintOk then
+    LastConfigFingerprint = initialFingerprint
+end
 if not hadSavedConfig then
     -- Create an initial config file with this version's defaults on first run.
     ConfigDirty = true

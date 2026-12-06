@@ -1,5 +1,5 @@
 --[[
-    Night Bounty Hub — clean-room Auto Bounty starter
+    Nidal Bounty Hub — clean-room Auto Bounty starter
     Separate project; does not modify Nidal Hub.
 
     This is an executor-side prototype for Blox Fruits. Roblox updates and
@@ -57,7 +57,7 @@ end
 local function SafeCall(callback, ...)
     local ok, a, b, c = pcall(callback, ...)
     if not ok then
-        warn("[Night Bounty] " .. tostring(a))
+        warn("[Nidal Bounty] " .. tostring(a))
         return false, a
     end
     return true, a, b, c
@@ -240,7 +240,7 @@ local function LoadSettingsConfig()
         return HttpService:JSONDecode(readfile(CONFIG_FILE))
     end)
     if not ok or type(decoded) ~= "table" then
-        warn("[Night Bounty] Could not read settings file; using defaults.")
+        warn("[Nidal Bounty] Could not read settings file; using defaults.")
         return false
     end
 
@@ -258,7 +258,7 @@ local function SaveSettingsConfig()
     if type(writefile) ~= "function" then
         if not ConfigWarningShown then
             ConfigWarningShown = true
-            warn("[Night Bounty] This executor does not expose writefile; settings cannot persist between launches.")
+            warn("[Nidal Bounty] This executor does not expose writefile; settings cannot persist between launches.")
         end
         return false
     end
@@ -278,7 +278,7 @@ local function SaveSettingsConfig()
 
     if not ConfigWarningShown then
         ConfigWarningShown = true
-        warn("[Night Bounty] Settings save failed: " .. tostring(err))
+        warn("[Nidal Bounty] Settings save failed: " .. tostring(err))
     end
     return false
 end
@@ -3403,6 +3403,15 @@ TrackConnection(ResetButton.MouseButton1Click:Connect(function()
     LastError = nil
 end))
 
+-- The supplied launch config can request immediate Auto Bounty startup.
+if Settings.AutoBounty then
+    NoTargetSince = os.clock()
+    StartButton.Text = "Ⅱ  PAUSE"
+    StartButton.BackgroundColor3 = Color3.fromRGB(39, 63, 91)
+    TraversalAssist.Start()
+    UpdateStatus("HUNTING")
+end
+
 TrackConnection(Players.PlayerRemoving:Connect(function(player)
     if player == CurrentTarget then
         ClearTarget(false)
@@ -3591,7 +3600,7 @@ TrackThread(task.spawn(function()
         end)
         if not ok then
             LastError = tostring(err)
-            warn("[Night Bounty] Main loop: " .. tostring(err))
+            warn("[Nidal Bounty] Main loop: " .. tostring(err))
         end
     end
 end))
@@ -3625,4 +3634,4 @@ end
 
 UpdateStatus("IDLE")
 UpdateHUD()
-print("[Night Bounty] Loaded. Press START to begin the target scan.")
+print("[Nidal Bounty] Loaded. Press START to begin the target scan.")

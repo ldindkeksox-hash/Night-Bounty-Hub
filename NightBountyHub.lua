@@ -1534,8 +1534,8 @@ StartGravityRushIfNeeded = function()
     local distance = (targetRoot.Position - myRoot.Position).Magnitude
     if distance <= 1000 then return false end
 
-    -- Keep entrance data only as a fallback. The target-adjacent BTP attempt
-    -- must run even when this Sea has no useful requestEntrance destination.
+    -- Keep entrance data only as a fallback. The primary long-range path
+    -- uses the game's team spawn points when a safe candidate is available.
     local entrance, entranceDistance = FindNearestBountyEntrance(targetRoot.Position)
 
     GravityTeleportBusy = true

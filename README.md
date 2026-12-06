@@ -6,6 +6,7 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 
 - Compact Nidal-inspired Liquid Glass HUD with a deep navy glass surface, violet/cyan accents, 22 px panel radius, luminous gradient outlines, and spring-like hover/press feedback.
 - The window remains exactly 520 × 356 px; the existing cards, button rows, positions and control dimensions are retained while the visual skin and micro-animations are updated.
+- Settings persistence follows the Nidal Hub pattern: loads from `NightBountyHub.json`, saves option changes automatically, and restores them on the next launch. `AutoBounty` always resets to paused; active target/session state is never restored.
 - Session bounty, elapsed time, kills and current target details remain on the same compact dashboard.
 - Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently flies toward them.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
@@ -20,6 +21,12 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - Hop execution is asynchronous so the UI does not freeze; bounty scanning pauses while a hop is in progress, and teleport-init failures/timeouts are surfaced in the HUD.
 - Auto-reexecution is queued with the repository's raw GitHub URL by default when the executor exposes `queue_on_teleport`, `queueonteleport`, `syn.queue_on_teleport` or `fluxus.queue_on_teleport`.
 - Start/Pause, Skip Target, Hop Server and Reset HUD controls.
+
+## Settings persistence
+
+Night Bounty stores its preferences in `NightBountyHub.json` in the executor's file workspace. It uses the executor file APIs (`readfile`, `writefile`, `isfile`) with Roblox `HttpService` JSON encoding, loads settings before creating the menu, and automatically saves detected changes. The aimbot options and selected skill keys are included. `AutoBounty` is intentionally excluded so a new launch never starts hunting automatically. `Walk on Water` is restored when it was enabled at the previous exit.
+
+Persistence requires the executor to support the file APIs. Without them, the menu still runs but preferences cannot be retained across launches.
 
 ## Load
 

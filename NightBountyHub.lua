@@ -1019,6 +1019,8 @@ local function ApplyNoclip(character)
     end
 end
 
+local TraversalAssist = {}
+do
 -- START-only traversal assists, adapted from the Nidal Hub noclip/high-jump
 -- behaviour. Original collision and jump settings are restored on pause/stop.
 local NoclipAssist = {
@@ -1209,6 +1211,14 @@ end
 local function StopTraversalAssist()
     StopNoclipAssist()
     StopHighJumpAssist()
+end
+
+
+    -- Export only the entry points used by the rest of the script.
+    -- The helper locals above leave the top-level Luau register scope here.
+    TraversalAssist.Start = StartTraversalAssist
+    TraversalAssist.Stop = StopTraversalAssist
+    TraversalAssist.ApplyHighJump = ApplyHighJumpAssist
 end
 
 local function ClearFlight()
@@ -3019,10 +3029,10 @@ TrackConnection(StartButton.MouseButton1Click:Connect(function()
     StartButton.BackgroundColor3 = Settings.AutoBounty and Color3.fromRGB(39, 63, 91) or Color3.fromRGB(48, 37, 83)
     if not Settings.AutoBounty then
         ClearTarget(false)
-        StopTraversalAssist()
+        TraversalAssist.Stop()
         UpdateStatus("IDLE")
     else
-        StartTraversalAssist()
+        TraversalAssist.Start()
         NoTargetSince = os.clock()
         UpdateStatus("HUNTING")
     end
@@ -3121,7 +3131,7 @@ end))
 TrackConnection(LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.3)
     SetAutoMoveControls(false)
-    if Settings.AutoBounty then ApplyHighJumpAssist(GetHumanoid(LocalPlayer)) end
+    if Settings.AutoBounty then TraversalAssist.ApplyHighJump(GetHumanoid(LocalPlayer)) end
     RestoreCollision()
     ClearFlight()
     StopSpeedBoost()
@@ -3299,7 +3309,7 @@ function Runtime.Stop()
         pcall(function() task.cancel(thread) end)
     end
     StopMovement()
-    StopTraversalAssist()
+    TraversalAssist.Stop()
     StopTargetSpectate()
     StopWalkOnWater()
     pcall(function() AccentSweep:Cancel() end)

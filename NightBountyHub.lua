@@ -503,9 +503,10 @@ if not hadSavedConfig then
     ConfigDirty = true
 end
 
+local SettingsAutoSaveThread = nil
 local function StartSettingsAutoSave()
-    if not Settings.AutoSaveConfig then return end
-    TrackThread(task.spawn(function()
+    if not Settings.AutoSaveConfig or SettingsAutoSaveThread then return end
+    SettingsAutoSaveThread = TrackThread(task.spawn(function()
         while Alive() do
             task.wait(0.75)
             local ok, fingerprint = pcall(function()
@@ -520,6 +521,7 @@ local function StartSettingsAutoSave()
             end
             if ConfigDirty and Settings.AutoSaveConfig then SaveSettingsConfig() end
         end
+        SettingsAutoSaveThread = nil
     end))
 end
 
@@ -2432,6 +2434,17 @@ local function EnsureWeaponEquipped()
     return equipped
 end
 
+-- Mirror RJR's HoldWeapon behaviour: keep the selected weapon equipped between
+-- skill casts, but leave the skill cycle free to switch weapons while casting.
+TrackThread(task.spawn(function()
+    while Alive() do
+        task.wait(0.5)
+        if Settings.AutoBounty and os.clock() - LastSkillAt > 1.5 then
+            SafeCall(EnsureWeaponEquipped)
+        end
+    end
+end))
+
 local function TryFastAttack()
     if not Settings.AutoAttack or not CurrentTarget then return end
     local character = GetCharacter(LocalPlayer)
@@ -4019,7 +4032,7 @@ do
     })
     New("UICorner", OptionsPanel, { CornerRadius = UDim.new(0, 14) })
     local optionsStroke = New("UIStroke", OptionsPanel, {
-        Color = Color3.fromRGB(91, 107, 126), Transparency = 0.18, Thickness = 1.2, ZIndex = 30,
+        Color = Color3.fromRGB(91, 107, 126), Transparency = 0.18, Thickness = 1.2,
     })
     New("UIGradient", optionsStroke, {
         Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
@@ -4355,7 +4368,10 @@ do
             addSection("Configuration")
             addToggle("Auto Save Config", function() return Settings.AutoSaveConfig end, function(value)
                 Settings.AutoSaveConfig = value
-                if value then SaveConfiguration() end
+                if value then
+                    SaveConfiguration()
+                    StartSettingsAutoSave()
+                end
             end)
             addToggle("Auto Load Config (next launch)", function() return Settings.AutoLoadConfig end,
                 function(value) Settings.AutoLoadConfig = value end)

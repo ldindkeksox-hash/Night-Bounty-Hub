@@ -11,7 +11,7 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently approaches using the Nidal-style WalkSpeed+jump controller.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
 - `VIEW ON/OFF` button to toggle spectating without disabling target selection or chase.
-- Optional long-range Fast TP using the game's `requestEntrance` server mechanism and a fixed allowlist of known entrances for the current Sea; it activates beyond 1,000 studs only when the entrance meaningfully shortens the route, then the regular Nidal-style WalkSpeed chase takes over. `TP ON/OFF` toggles it.
+- Optional long-range Fast TP using the game's `requestEntrance` server mechanism and a fixed allowlist of known entrances for the detected Sea; lookup is keyed by Sea rather than a single PlaceId, and recognizes the known current PlaceIds for all three Seas. It activates beyond 1,000 studs only when an entrance meaningfully shortens the route, then the regular Nidal-style WalkSpeed chase takes over. `TP ON/OFF` toggles it.
 - Target filtering for living players, PvP-enabled status, safe-zone markers, same-team players and configurable level/distance limits.
 - Target lock timeout and temporary skip list.
 - Auto-equip preference for a selected weapon family (Melee by default).
@@ -53,11 +53,9 @@ loadstring(game:HttpGet(getgenv().NIGHT_BOUNTY_LOADER))()
 
 When a target is acquired, the camera temporarily enters Scriptable mode and eases toward a camera position behind and above that target. After the initial lock-on, it continues following their current position while `UpdateChase` independently steers the local character toward them. Clearing/skipping a target restores the original camera subject and camera type. The `VIEW ON/OFF` button disables only the spectate camera; target selection and chase remain active.
 
-While spectating on PC, **hold right mouse button and drag** to orbit around the target. Use the **mouse wheel** to zoom in or out. The orbit stays centered on the target while the character chase runs independently. Camera distance is limited to 7–55 studs.
+While spectating on PC, **hold right mouse button and drag** to orbit around the target. Use the **mouse wheel** to zoom in or out. The orbit sta## Long-range approach
 
-## Long-range approach
-
-When `TP` is enabled and the selected target is more than 1,000 studs away, the script finds the nearest known entrance for the current Sea and requests that entrance through the game's `CommF_:InvokeServer("requestEntrance", position)` mechanism. It only makes the request when that known entrance is at least 500 studs closer to the target than the current position. The script then verifies that the character actually moved before handing the final approach back to the normal Nidal-style WalkSpeed chase. It does not set the character's CFrame to an arbitrary player position, does not call Gravity F, and falls back to normal chase if the game does not accept or complete the entrance request. The supported entrance allowlist currently covers the three standard Blox Fruits Sea PlaceIds.
+When `TP` is enabled and the selected target is more than 1,000 studs away, the script detects the current Sea and finds its nearest known entrance before calling the game's `CommF_:InvokeServer("requestEntrance", position)` mechanism. Entrance lists are keyed by `Sea 1`, `Sea 2` and `Sea 3`, not by one PlaceId, because Roblox uses multiple PlaceIds for the same Sea. Sea detection includes the known IDs `2753915549`, `85211729168715`, `113741252407134` and `114279672983750` for Sea 1; `4442272183` and `79091703265657` for Sea 2; and `7449423635` and `100117331123089` for Sea 3. It only makes the request when that known entrance is at least 500 studs closer to the target than the current position. The script then verifies that the character actually moved before handing the final approach back to the normal Nidal-style WalkSpeed chase. It does not set the character's CFrame to an arbitrary player position, does not call Gravity F, and falls back to normal chase if the game does not accept or complete the entrance request.e entrance request. The supported entrance allowlist currently covers the three standard Blox Fruits Sea PlaceIds.
 
 ## Combat and race options
 

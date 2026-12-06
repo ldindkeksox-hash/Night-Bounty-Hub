@@ -1397,30 +1397,75 @@ local function StopMovement()
     end
 end
 
+-- These are the game's published/observed entrance destinations by Sea.
+-- requestEntrance is used only with this fixed allowlist, never with an arbitrary player CFrame.
+local BOUNTY_FAST_TP_ENTRANCES = {
+    [2753915549] = {
+        Vector3.new(61163.8515625, 11.6796875, 1819.7841796875),
+        Vector3.new(-4607.82275, 872.54248, -1667.55688),
+        Vector3.new(-7894.6176757813, 5547.1416015625, -380.29119873047),
+    },
+    [4442272183] = {
+        Vector3.new(923.21252441406, 126.9760055542, 32852.83203125),
+        Vector3.new(-6508.5581054688, 5000.034996032715, -132.83953857422),
+        Vector3.new(2284.912109375, 15.537666320801, 905.48291015625),
+    },
+    [7449423635] = {
+        Vector3.new(-5083.26025390625, 314.605682373047, -3175.673095703125),
+        Vector3.new(-12471.169921875, 374.94024658203, -7551.677734375),
+    },
+}
+
+local function FindNearestBountyEntrance(position)
+    local entrances = BOUNTY_FAST_TP_ENTRANCES[game.PlaceId]
+    if not entrances then return nil, math.huge end
+
+    local nearest, nearestDistance = nil, math.huge
+    for _, entrance in ipairs(entrances) do
+        local distance = (entrance - position).Magnitude
+        if distance < nearestDistance then
+            nearest = entrance
+            nearestDistance = distance
+        end
+    end
+    return nearest, nearestDistance
+end
+
 local function StartGravityRushIfNeeded()
     if not Settings.GravityTP or GravityTeleportBusy or not CurrentTarget then return false end
-    if os.clock() - GravityTeleportLastAt < 6.0 then return false end
+    if os.clock() - GravityTeleportLastAt < 4.0 then return false end
 
     local targetPlayer = CurrentTarget
     local targetRoot = GetRoot(targetPlayer)
-    local myCharacter = GetCharacter(LocalPlayer)
     local myRoot = GetRoot(LocalPlayer)
     local humanoid = GetHumanoid(LocalPlayer)
-    if not (targetRoot and myCharacter and myRoot and humanoid and humanoid.Health > 0) then
+    if not (targetRoot and myRoot and humanoid and humanoid.Health > 0) then return false end
+
+    local distance = (targetRoot.Position - myRoot.Position).Magnitude
+    if distance <= 1000 then return false end
+
+    local entrance, entranceDistance = FindNearestBountyEntrance(targetRoot.Position)
+    if not entrance then
+        GravityTeleportLastAt = os.clock()
+        LastError = "Fast TP is unavailable in this Sea; normal chase will continue."
         return false
     end
 
-    local distance = (targetRoot.Position - myRoot.Position).Magnitude
-    -- Keep normal combat movement for nearby targets; instant TP is for long-range approach.
-    if distance <= 350 then return false end
+    -- Use Fast TP only when the game's own entrance would noticeably shorten
+    -- the remaining distance. Normal chase handles the last stretch.
+    if entranceDistance + 500 >= distance then return false end
+
+    local commF = GetCommF()
+    if not commF or not commF:IsA("RemoteFunction") then
+        LastError = "Fast TP: CommF_ remote is unavailable; normal chase will continue."
+        return false
+    end
 
     GravityTeleportBusy = true
     GravityTeleportLastAt = os.clock()
     GravityTeleportToken += 1
     local token = GravityTeleportToken
     local startPosition = myRoot.Position
-
-    -- Stop the normal chase controller for the single teleport frame.
     StopMovement()
 
     TrackThread(task.spawn(function()
@@ -1430,40 +1475,57 @@ local function StartGravityRushIfNeeded()
                 return
             end
 
-            local liveTargetRoot = GetRoot(targetPlayer)
-            local liveCharacter = GetCharacter(LocalPlayer)
-            local liveRoot = GetRoot(LocalPlayer)
-            local liveHumanoid = GetHumanoid(LocalPlayer)
-            if not (liveTargetRoot and liveCharacter and liveRoot
-                and liveHumanoid and liveHumanoid.Health > 0) then
+            -- This asks the game's own entrance system to place us at a known
+            -- destination. Unlike setting HumanoidRootPart.CFrame locally,
+            -- the request is processed by the game server.
+            local callDone = false
+            local callOk, callResult = false, nil
+            task.spawn(function()
+                callOk, callResult = pcall(function()
+                    return commF:InvokeServer("requestEntrance", entrance)
+                end)
+                callDone = true
+            end)
+
+            local requestDeadline = os.clock() + 5.0
+            while Alive() and token == GravityTeleportToken
+                and CurrentTarget == targetPlayer and not callDone
+                and os.clock() < requestDeadline do
+                task.wait(0.05)
+            end
+
+            if not callDone then
+                LastError = "Fast TP request timed out; normal chase will continue."
+                return
+            end
+            if not callOk then
+                LastError = "Fast TP request failed: " .. tostring(callResult)
                 return
             end
 
-            -- Place the character just behind the target and face toward them.
-            -- Pivot the character root once; normal high-speed chase takes over next frame.
-            local predictedTarget = liveTargetRoot.Position
-                + liveTargetRoot.AssemblyLinearVelocity * 0.12
-            local destination = predictedTarget
-                - liveTargetRoot.CFrame.LookVector * 10
-                + Vector3.new(0, 3, 0)
-            local destinationCFrame = CFrame.lookAt(destination, predictedTarget)
+            -- Confirm that the server actually moved the character before we
+            -- hand the remaining approach back to the normal chase controller.
+            local arrivalDeadline = os.clock() + 3.0
+            local arrived = false
+            while Alive() and token == GravityTeleportToken
+                and CurrentTarget == targetPlayer and os.clock() < arrivalDeadline do
+                local currentRoot = GetRoot(LocalPlayer)
+                if currentRoot and (currentRoot.Position - startPosition).Magnitude >= 50 then
+                    arrived = true
+                    break
+                end
+                task.wait(0.05)
+            end
 
-            liveRoot.CFrame = destinationCFrame
-            liveRoot.AssemblyLinearVelocity = Vector3.zero
-            liveRoot.AssemblyAngularVelocity = Vector3.zero
-
-            -- Let the physics/network step apply the new character transform before resuming chase.
-            task.wait(0.12)
-            local afterRoot = GetRoot(LocalPlayer)
-            if afterRoot and (afterRoot.Position - destination).Magnitude > 80 then
-                LastError = "Instant TP was corrected by the server; normal chase will continue."
-            else
+            if arrived then
                 LastError = nil
+            else
+                LastError = "This entrance was not accepted by the server; normal chase will continue."
             end
         end)
 
         if not ok then
-            LastError = "Instant TP: " .. tostring(err)
+            LastError = "Fast TP: " .. tostring(err)
         end
         GravityTeleportBusy = false
     end))

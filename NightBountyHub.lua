@@ -2404,13 +2404,13 @@ local Panel = New("Frame", Screen, {
     Name = "Panel",
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromOffset(520, 356),
-    BackgroundColor3 = Color3.fromRGB(10, 13, 28),
-    BackgroundTransparency = 0.08,
+    Size = UDim2.fromOffset(553, 280),
+    BackgroundColor3 = Color3.fromRGB(18, 23, 31),
+    BackgroundTransparency = 0,
     BorderSizePixel = 0,
 })
-New("UICorner", Panel, { CornerRadius = UDim.new(0, 22) })
-local PanelStroke = New("UIStroke", Panel, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.12, Thickness = 1.35 })
+New("UICorner", Panel, { CornerRadius = UDim.new(0, 14) })
+local PanelStroke = New("UIStroke", Panel, { Color = Color3.fromRGB(73, 84, 99), Transparency = 0.25, Thickness = 1 })
 local PanelStrokeGradient = New("UIGradient", PanelStroke, {
     Rotation = 0,
     Color = ColorSequence.new({
@@ -2422,9 +2422,9 @@ local PanelStrokeGradient = New("UIGradient", PanelStroke, {
 local PanelGradient = New("UIGradient", Panel, {
     Rotation = 25,
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 23, 53)),
-        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(13, 24, 42)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 13, 27)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(29, 37, 48)),
+        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(20, 28, 38)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(17, 23, 31)),
     }),
 })
 
@@ -2453,24 +2453,25 @@ PanelBorderSweep:Play()
 local Top = New("Frame", Panel, {
     Name = "Top",
     BackgroundTransparency = 1,
-    Position = UDim2.fromOffset(16, 12),
-    Size = UDim2.new(1, -32, 0, 28),
+    Position = UDim2.fromOffset(14, 7),
+    Size = UDim2.new(1, -28, 0, 27),
 })
 local Title = New("TextLabel", Top, {
     BackgroundTransparency = 1,
-    Size = UDim2.fromOffset(180, 26),
+    Position = UDim2.fromOffset(43, 0),
+    Size = UDim2.fromOffset(118, 25),
     Font = Enum.Font.GothamBold,
-    Text = "Night Bounty",
+    Text = "Auto Bounty",
     TextColor3 = Color3.fromRGB(240, 244, 255),
-    TextSize = 17,
+    TextSize = 13,
     TextXAlignment = Enum.TextXAlignment.Left,
 })
 local Version = New("TextLabel", Top, {
     BackgroundTransparency = 1,
-    Position = UDim2.fromOffset(144, 2),
-    Size = UDim2.fromOffset(96, 22),
+    Position = UDim2.fromOffset(164, 3),
+    Size = UDim2.fromOffset(102, 20),
     Font = Enum.Font.Gotham,
-    Text = "LIQUID GLASS",
+    Text = "Nidal Hub",
     TextColor3 = Color3.fromRGB(130, 148, 180),
     TextSize = 10,
     TextXAlignment = Enum.TextXAlignment.Left,
@@ -2479,7 +2480,7 @@ local StatusPill = New("TextLabel", Top, {
     Name = "Status",
     AnchorPoint = Vector2.new(1, 0),
     Position = UDim2.new(1, 0, 0, 0),
-    Size = UDim2.fromOffset(112, 24),
+    Size = UDim2.fromOffset(96, 22),
     BackgroundColor3 = Color3.fromRGB(35, 31, 60),
     BorderSizePixel = 0,
     Font = Enum.Font.GothamBold,
@@ -2499,16 +2500,16 @@ local function MakeCard(name, position, size)
         Name = name,
         Position = position,
         Size = size,
-        BackgroundColor3 = Color3.fromRGB(13, 20, 38),
-        BackgroundTransparency = 0.19,
+        BackgroundColor3 = Color3.fromRGB(31, 39, 49),
+        BackgroundTransparency = 0.02,
         BorderSizePixel = 0,
     })
-    New("UICorner", card, { CornerRadius = UDim.new(0, 14) })
+    New("UICorner", card, { CornerRadius = UDim.new(0, 10) })
     New("UIGradient", card, {
         Rotation = 28,
         Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(27, 25, 55)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 24, 38)),
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(39, 48, 59)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(29, 37, 47)),
         }),
     })
     local cardStroke = New("UIStroke", card, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.67, Thickness = 1 })
@@ -2522,8 +2523,8 @@ local function MakeCard(name, position, size)
     return card
 end
 
-local SessionCard = MakeCard("Session", UDim2.fromOffset(16, 52), UDim2.fromOffset(236, 142))
-local TargetCard = MakeCard("Target", UDim2.fromOffset(264, 52), UDim2.fromOffset(240, 142))
+local SessionCard = MakeCard("Session", UDim2.fromOffset(10, 40), UDim2.fromOffset(263, 194))
+local TargetCard = MakeCard("Target", UDim2.fromOffset(283, 40), UDim2.fromOffset(260, 194))
 
 local function MakeLabel(parent, text, position, size, font, textSize, color, xAlign)
     return New("TextLabel", parent, {
@@ -2547,24 +2548,29 @@ local TotalValue = MakeLabel(SessionCard, "Total bounty  —", UDim2.fromOffset(
 local SeaValue = MakeLabel(SessionCard, GetSeaName() .. "  ·  " .. LocalPlayer.Name, UDim2.fromOffset(12, 124), UDim2.fromOffset(210, 14), Enum.Font.Gotham, 9, Color3.fromRGB(115, 135, 166))
 
 MakeLabel(TargetCard, "TARGET", UDim2.fromOffset(12, 8), UDim2.fromOffset(100, 14), Enum.Font.GothamBold, 9, Color3.fromRGB(120, 139, 171))
-local TargetName = MakeLabel(TargetCard, "Searching for a player…", UDim2.fromOffset(158, 22), UDim2.fromOffset(158, 22), Enum.Font.GothamBold, 14, Color3.fromRGB(242, 246, 255))
-local TargetLevel = MakeLabel(TargetCard, "Level —  ·  Sea —", UDim2.fromOffset(12, 49), UDim2.fromOffset(158, 15), Enum.Font.Gotham, 9, Color3.fromRGB(133, 149, 177))
-local TargetDistance = MakeLabel(TargetCard, "Distance  —", UDim2.fromOffset(12, 70), UDim2.fromOffset(158, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(205, 216, 236))
+local TargetName = MakeLabel(TargetCard, "Searching for a player…", UDim2.fromOffset(72, 31), UDim2.fromOffset(172, 22), Enum.Font.GothamBold, 14, Color3.fromRGB(242, 246, 255))
+local TargetLevel = MakeLabel(TargetCard, "Lv. —  ·  Sea —", UDim2.fromOffset(72, 54), UDim2.fromOffset(172, 15), Enum.Font.Gotham, 9, Color3.fromRGB(133, 149, 177))
+local TargetDistance = MakeLabel(TargetCard, "Distance  —", UDim2.fromOffset(12, 91), UDim2.fromOffset(236, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(205, 216, 236))
 local TargetBounty = MakeLabel(TargetCard, "Bounty  —", UDim2.fromOffset(12, 89), UDim2.fromOffset(158, 15), Enum.Font.Gotham, 9, Color3.fromRGB(182, 195, 220))
 local TargetHealthBack = New("Frame", TargetCard, {
     Position = UDim2.fromOffset(12, 116),
-    Size = UDim2.fromOffset(158, 7),
+    Size = UDim2.fromOffset(236, 4),
     BackgroundColor3 = Color3.fromRGB(34, 39, 61),
     BorderSizePixel = 0,
 })
 New("UICorner", TargetHealthBack, { CornerRadius = UDim.new(1, 0) })
 local TargetHealthFill = New("Frame", TargetHealthBack, {
     Size = UDim2.fromScale(1, 1),
-    BackgroundColor3 = Color3.fromRGB(30, 211, 235),
+    BackgroundColor3 = Color3.fromRGB(239, 242, 247),
     BorderSizePixel = 0,
 })
 New("UICorner", TargetHealthFill, { CornerRadius = UDim.new(1, 0) })
 local TargetHealthText = MakeLabel(TargetCard, "Health  —", UDim2.fromOffset(12, 126), UDim2.fromOffset(158, 12), Enum.Font.Gotham, 9, Color3.fromRGB(137, 154, 183))
+local TargetDistanceValue = MakeLabel(TargetCard, "—", UDim2.fromOffset(145, 91), UDim2.fromOffset(103, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(229, 234, 241), Enum.TextXAlignment.Right)
+local TargetBountyLabel = MakeLabel(TargetCard, "Bounty", UDim2.fromOffset(12, 135), UDim2.fromOffset(100, 15), Enum.Font.Gotham, 10, Color3.fromRGB(160, 172, 190))
+local TargetBountyValue = MakeLabel(TargetCard, "—", UDim2.fromOffset(120, 135), UDim2.fromOffset(128, 15), Enum.Font.Gotham, 10, Color3.fromRGB(224, 230, 238), Enum.TextXAlignment.Right)
+local TargetHealthLabel = MakeLabel(TargetCard, "Health", UDim2.fromOffset(12, 158), UDim2.fromOffset(100, 15), Enum.Font.Gotham, 10, Color3.fromRGB(160, 172, 190))
+local TargetHealthValue = MakeLabel(TargetCard, "—", UDim2.fromOffset(120, 158), UDim2.fromOffset(128, 15), Enum.Font.Gotham, 10, Color3.fromRGB(224, 230, 238), Enum.TextXAlignment.Right)
 local TargetCardScale = New("UIScale", TargetCard, { Scale = 1 })
 local TargetCardGlow = New("UIStroke", TargetCard, { Color = Color3.fromRGB(151, 105, 255), Transparency = 0.68, Thickness = 1.1 })
 New("UIGradient", TargetCardGlow, {
@@ -2572,7 +2578,7 @@ New("UIGradient", TargetCardGlow, {
 })
 local TargetAvatarRing = New("Frame", TargetCard, {
     Name = "TargetAvatarRing",
-    Position = UDim2.fromOffset(178, 31),
+    Position = UDim2.fromOffset(14, 30),
     Size = UDim2.fromOffset(48, 48),
     BackgroundColor3 = Color3.fromRGB(17, 22, 43),
     BorderSizePixel = 0,
@@ -2615,8 +2621,8 @@ New("UIGradient", GravityButtonStroke, {
 
 local ButtonRow = New("Frame", Panel, {
     BackgroundTransparency = 1,
-    Position = UDim2.fromOffset(16, 207),
-    Size = UDim2.new(1, -32, 0, 34),
+    Position = UDim2.fromOffset(10, 240),
+    Size = UDim2.new(1, -20, 0, 34),
 })
 local function MakeButton(name, text, x, width, color)
     local button = New("TextButton", ButtonRow, {

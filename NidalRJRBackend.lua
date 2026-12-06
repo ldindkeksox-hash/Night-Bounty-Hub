@@ -175,12 +175,8 @@ local function T(text)
     return LangMap[text] or text
 end
 
-if getgenv and getgenv().AutoBountyMainLoaded and getgenv().AutoBountyMainReady then
-    return
-end
-if getgenv then
-    getgenv().AutoBountyMainLoaded = true
-end
+-- The embedded engine has its own __NidalRJRBackendAPI guard above.
+-- Do not read or modify the standalone RJR WindUI loader flags.
 
 local LastCaughtError = nil
 
@@ -1803,7 +1799,7 @@ local HUD = {}
 
 do
 local function SetupHUD()
-local RE_EXECUTE_URL = "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/AutoBounty"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ldindkeksox-hash/Night-Bounty-Hub/main/NightBountyHub.lua"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local BountyBase = nil
@@ -4554,7 +4550,6 @@ end
 
 BackendEnv.__NidalRJRBackendAPI = BackendAPI
 BackendEnv.__NidalRJRBackendLoading = nil
-if getgenv then getgenv().AutoBountyMainReady = true end
 return BackendAPI
 
 

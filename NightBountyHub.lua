@@ -93,7 +93,7 @@ local Settings = {
     MaxLevelGap = 700,
     ChaseSpeed = 250,
     AttackRange = 450,
-    M1Interval = 0.65,
+    M1Interval = 2.0,
     HoldWeapon = "Melee",
     AutoEquip = true,
     ServerRegion = "Random",
@@ -155,7 +155,7 @@ local NumericSettingLimits = {
     MaxLevelGap = { 0, 10000 },
     ChaseSpeed = { 80, 250 },
     AttackRange = { 25, 1000 },
-    M1Interval = { 0.30, 2.50 },
+    M1Interval = { 2.0, 2.50 },
     ServerMaxPlayers = { 1, 20 },
 }
 

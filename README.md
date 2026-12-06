@@ -11,11 +11,11 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently flies toward them.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
 - `VIEW ON/OFF` button to toggle spectating without disabling target selection or chase.
-- Optional long-range Gravity F rush when a Gravity fruit is equipped, with normal flight taking over once close; `G-TP ON/OFF` toggles it.
+- Optional long-range Gravity F rush when a Gravity fruit is equipped; after the fruit movement ends, the regular Nidal-style WalkSpeed chase takes over. `G-TP ON/OFF` toggles it.
 - Target filtering for living players, PvP-enabled status, safe-zone markers, same-team players and configurable level/distance limits.
 - Target lock timeout and temporary skip list.
 - Auto-equip preference for a selected weapon family (Melee by default).
-- Chase flight controller using `LinearVelocity` and anti-gravity force, plus temporary noclip restoration.
+- Target chase uses Nidal Hub's WalkSpeed enforcement pattern at `250`, with continuous forward movement and an automatic jump on landing. Normal chase no longer uses `LinearVelocity`, anti-gravity, forced CFrame steering or noclip.
 - Optional PvP enable, Buso, Ken, V3, Soru, fast attack, skill-key input and low-health escape.
 - Server-browser hop with staggered parallel page scanning, one retry per failed page, random selection from matching servers, fallback filters when the preferred player/region range has no match, and a visited-server list to reduce repeat hops.
 - Hop execution is asynchronous so the UI does not freeze; bounty scanning pauses while a hop is in progress, and teleport-init failures/timeouts are surfaced in the HUD.
@@ -57,11 +57,11 @@ While spectating on PC, **hold right mouse button and drag** to orbit around the
 
 ## Long-range approach
 
-When `G-TP` is enabled and a Gravity fruit with its `InFlight` state is present, the script requests the Gravity F movement for targets beyond 1,000 studs. Once the fruit movement ends, ordinary flight continues to close the final gap. Without that fruit, the regular high-speed flight controller remains in use. The ability/remote contract can change with game updates.
+When `G-TP` is enabled and a Gravity fruit with its `InFlight` state is present, the script requests the Gravity F movement for targets beyond 1,000 studs. Once the fruit movement ends, the Nidal-style WalkSpeed chase resumes. Without that fruit, the same WalkSpeed chase handles the approach. The ability/remote contract can change with game updates.
 
 ## Combat and race options
 
-The chase speed is set to a slightly reduced maximum of `300`, with the distance formula `clamp(80 + distance * 0.42, 80, 300)`. Older saved settings above `300` are clamped when loaded.
+The chase uses the same WalkSpeed reapplication pattern as Nidal Hub, with a default of `250`. While a target is selected, Night Bounty continually moves toward it and triggers a jump when grounded, imitating the forward+jump use described for Nidal Hub. Older saved ChaseSpeed values above `250` are clamped when loaded. The old flight-based chase and its forced root CFrame rotation are not used for normal pursuit.
 
 - **ALL SKILLS** rotates through the skill keys of the tools found in Character/Backpack: Melee (Z/X/C), Sword (Z/X), Blox Fruit (Z/X/C/V/F) and Gun (Z/X). Only one Roblox Tool can be equipped at a time, so Night Bounty equips each item in turn. Skills are attempted when the selected target is within 140 studs; unavailable mastery/cooldown moves are ignored by the game.
 - The normal M1/register-hit attack continues with the currently equipped tool. For a Blox Fruit tool, the script also tries its `LeftClickRemote` M1 pattern; for Gun tools it additionally calls the tool's normal `Activate()` path on a 0.22-second throttle.
@@ -81,6 +81,7 @@ The **AIMBOT MENU** button opens a separate settings page inside the same 520 ×
 - **360° Aim** allows the Closest Player and Selected Player methods to lock players outside the camera view. When disabled, those methods are limited to on-screen targets.
 - **Aim Prediction** estimates movement from recent position samples, distance and network ping. Prediction applies to skills only.
 - **Target Players** enables or disables player candidates.
+- **Team Check** skips player names in the game's Allies list and players on the same Marines team, following Nidal Hub's team-check logic. It is off by default and is saved with the other aimbot options.
 
 The defaults match the supplied settings screenshot: M1/R, Skill Aim, 360° Aim, Aim Prediction and Target Players are enabled; all five skill keys are selected; method is Closest Player. The cursor-following FOV circle and automatic camera rotation have been removed from the silent-aim path.
 

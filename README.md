@@ -11,7 +11,7 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently approaches using the Nidal-style WalkSpeed+jump controller.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
 - `VIEW ON/OFF` button to toggle spectating without disabling target selection or chase.
-- Optional long-range Fast TP using the game's `requestEntrance` server mechanism and a fixed allowlist of known entrances for the detected Sea; lookup is keyed by Sea rather than a single PlaceId, and recognizes the known current PlaceIds for all three Seas. It activates beyond 1,000 studs only when an entrance meaningfully shortens the route, then the regular Nidal-style WalkSpeed chase takes over. `TP ON/OFF` toggles it.
+- Optional long-range target BTP attempt beyond 1,000 studs: repeatedly tries a position 12 studs behind the selected target for a short bounded window, verifies whether the character stays within 250 studs, and falls back to the game's `requestEntrance` mechanism only when a known Sea entrance meaningfully shortens the route. If the server rejects both, normal Nidal-style WalkSpeed chase continues. `TP ON/OFF` toggles it.
 - Target filtering for living players, PvP-enabled status, safe-zone markers, same-team players and configurable level/distance limits.
 - Target lock timeout and temporary skip list.
 - Auto-equip preference for a selected weapon family (Melee by default).

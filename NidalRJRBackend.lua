@@ -1970,7 +1970,13 @@ local function BuildReExecuteScript()
     GetEarnedBounty()
     local env = getgenv and getgenv()
     local lang = type(env) == "table" and (env.Language or env.language) or nil
-    local parts = { "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer", "task.wait(7)", "getgenv().AutoBountyMainLoaded = nil" }
+    local parts = {
+        "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer",
+        "task.wait(7)",
+        "getgenv().AutoBountyMainLoaded = nil",
+        "getgenv().__NidalRJRBackendAPI = nil",
+        "getgenv().__NidalRJRBackendLoading = nil"
+    }
     if type(lang) == "string" and lang ~= "" then
         parts[#parts + 1] = string.format("getgenv().Language = %q", lang)
     end

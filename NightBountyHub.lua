@@ -65,8 +65,8 @@ local function SafeCall(callback, ...)
 end
 
 local Settings = {
-    -- Safe launch: open the dashboard paused; press START to begin hunting.
-    AutoBounty = false,
+    -- Match the supplied launch config: begin hunting as soon as the menu loads.
+    AutoBounty = true,
     SpectateTarget = true,
     GravityTP = true,
     AutoAttack = false,
@@ -2490,12 +2490,13 @@ local function BuildAllEquipmentSkillCycle()
     for _, container in ipairs({ character, backpack }) do
         if container then
             for _, tool in ipairs(container:GetChildren()) do
-                local weaponTip = tool.ToolTip
-                local v4Gate = Settings.V4Only and Settings.V4Only[weaponTip] == true
-                if tool:IsA("Tool") and keyMap[weaponTip] and not seen[tool]
-                    and (not v4Gate or isV4Transformed) then
-                    seen[tool] = true
-                    table.insert(tools, tool)
+                if tool:IsA("Tool") then
+                    local weaponTip = tool.ToolTip
+                    local v4Gate = Settings.V4Only and Settings.V4Only[weaponTip] == true
+                    if keyMap[weaponTip] and not seen[tool] and (not v4Gate or isV4Transformed) then
+                        seen[tool] = true
+                        table.insert(tools, tool)
+                    end
                 end
             end
         end
@@ -2643,7 +2644,7 @@ do
                     end
                 end
             end
-            task.wait(0.08)
+            task.wait(Dragon.Ready and 0.08 or 1)
         end
     end))
 end
@@ -2652,7 +2653,7 @@ end
 -- LeftClickRemote and the fruit-specific maximum combo value.
 do
     local function FindFruitTool()
-        for _, container in ipairs({ GetCharacter(LocalPlayer), LocalPlayer:FindFirstChild("Backpack") }) do
+        for _, container in pairs({ GetCharacter(LocalPlayer), LocalPlayer:FindFirstChild("Backpack") }) do
             if container then
                 for _, tool in ipairs(container:GetChildren()) do
                     if tool:IsA("Tool") and tool.ToolTip == "Blox Fruit" then return tool end

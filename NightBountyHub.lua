@@ -1397,6 +1397,8 @@ local function StopMovement()
     end
 end
 
+local StartGravityRushIfNeeded
+do
 -- These are the game's published/observed entrance destinations by Sea.
 -- requestEntrance is used only with this fixed allowlist, never with an arbitrary player CFrame.
 local BOUNTY_FAST_TP_ENTRANCES = {
@@ -1431,7 +1433,7 @@ local function FindNearestBountyEntrance(position)
     return nearest, nearestDistance
 end
 
-local function StartGravityRushIfNeeded()
+StartGravityRushIfNeeded = function()
     if not Settings.GravityTP or GravityTeleportBusy or not CurrentTarget then return false end
     if os.clock() - GravityTeleportLastAt < 4.0 then return false end
 
@@ -1530,6 +1532,8 @@ local function StartGravityRushIfNeeded()
         GravityTeleportBusy = false
     end))
     return true
+end
+
 end
 
 local function SetTarget(player)

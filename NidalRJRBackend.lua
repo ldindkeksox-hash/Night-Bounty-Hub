@@ -285,7 +285,6 @@ function WindUI:CreateWindow()
 end
 function WindUI:Notify() end
 
-local UI = UI
 local Tabs = {
     Discord = Window:Tab({ Title = "Discord" }),
     Bounty = Window:Tab({ Title = "Bounty" }),
@@ -4480,6 +4479,8 @@ if Settings.AutoLoadConfig then
             RJR:ApplyWaterWalk(Settings.WaterWalk)
             Stay.Performance:SetEnabled(Settings.FPSBoost)
             ApplyTeam(Settings.SelectTeam)
+            ApplyPlayerRange(Settings.HopPlayerRange)
+            ApplyBountyRange(Settings.HopBountyRange)
             if UI.AutoBounty then UI.AutoBounty:Invoke(Settings.AutoBounty) end
         local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
         if ok then LastSavedSnapshot = snapshot end
@@ -4494,6 +4495,8 @@ else
     RJR:ApplyWaterWalk(Settings.WaterWalk)
     Stay.Performance:SetEnabled(Settings.FPSBoost)
     ApplyTeam(Settings.SelectTeam)
+    ApplyPlayerRange(Settings.HopPlayerRange)
+    ApplyBountyRange(Settings.HopBountyRange)
     if UI.AutoBounty then UI.AutoBounty:Invoke(Settings.AutoBounty) end
     if Settings.AutoSaveConfig then
         SaveConfig(true)
@@ -4542,6 +4545,8 @@ function BackendAPI:ApplyExternalConfig(data)
     RJR:ApplyWaterWalk(Settings.WaterWalk)
     Stay.Performance:SetEnabled(Settings.FPSBoost)
     ApplyTeam(Settings.SelectTeam)
+    ApplyPlayerRange(Settings.HopPlayerRange)
+    ApplyBountyRange(Settings.HopBountyRange)
     if UI.AutoBounty then UI.AutoBounty:Invoke(Settings.AutoBounty) end
     if Settings.AutoSaveConfig then SaveConfig(true) end
     return true

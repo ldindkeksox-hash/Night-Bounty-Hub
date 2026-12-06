@@ -2809,7 +2809,7 @@ local function SetAimConfigVisible(visible)
         RefreshAimConfig()
     end
 end
-TrackConnection(ENV.__NightBountyAimUI.ConfigButton.Activated:Connect(function()
+TrackConnection(AimConfigButton.Activated:Connect(function()
     SetAimConfigVisible(true)
 end))
 TrackConnection(AimConfigBackButton.Activated:Connect(function()

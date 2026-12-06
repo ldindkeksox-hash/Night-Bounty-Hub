@@ -3164,13 +3164,14 @@ local Version = New("TextLabel", Top, {
     TextSize = 10,
     TextXAlignment = Enum.TextXAlignment.Left,
 })
-local StatusPill = New("TextLabel", Top, {
+local StatusPill = New("TextButton", Top, {
     Name = "Status",
     AnchorPoint = Vector2.new(1, 0),
     Position = UDim2.new(1, 0, 0, 0),
     Size = UDim2.fromOffset(96, 22),
     BackgroundColor3 = Color3.fromRGB(35, 31, 60),
     BorderSizePixel = 0,
+    AutoButtonColor = false,
     Font = Enum.Font.GothamBold,
     Text = "●  IDLE",
     TextColor3 = Color3.fromRGB(199, 183, 255),
@@ -3351,7 +3352,7 @@ local HopButton = MakeButton("Hop", "HOP SERVER", 294, 90, Color3.fromRGB(47, 39
 local ResetButton = MakeButton("Reset", "RESET", 392, 96, Color3.fromRGB(58, 38, 57))
 
 -- Compact screenshot layout: three actions only, with bounty stats and target info.
-StartButton.Visible = false
+StartButton.Visible = not Settings.AutoBounty
 CameraButton.Visible = false
 GravityButton.Visible = false
 CameraHint.Visible = false
@@ -3995,6 +3996,25 @@ TrackConnection(StartButton.MouseButton1Click:Connect(function()
     end
 end))
 
+-- The top status pill doubles as the run/pause switch, keeping the compact
+-- three-button dashboard layout from the reference image.
+TrackConnection(StatusPill.Activated:Connect(function()
+    Settings.AutoBounty = not Settings.AutoBounty
+    StartButton.Visible = not Settings.AutoBounty
+    if not Settings.AutoBounty then
+        ClearTarget(false)
+        TraversalAssist.Stop()
+        UpdateStatus("IDLE")
+    else
+        TraversalAssist.Start()
+        NoTargetSince = os.clock()
+        ServerEnteredAt = os.clock()
+        MaxStayHopPending = false
+        UpdateStatus("HUNTING")
+    end
+    UpdateHUD()
+end))
+
 TrackConnection(SkipButton.MouseButton1Click:Connect(function()
     SkipCurrentTarget()
     UpdateStatus("HUNTING")
@@ -4322,6 +4342,8 @@ function Runtime.Stop()
     if ENV.__NightBountyRuntime == Runtime then ENV.__NightBountyRuntime = nil end
 end
 
-UpdateStatus("IDLE")
+UpdateStatus(Settings.AutoBounty and "HUNTING" or "IDLE")
 UpdateHUD()
-print("[Nidal Bounty] Loaded. Press START to begin the target scan.")
+print(Settings.AutoBounty
+    and "[Nidal Bounty] Loaded. Auto Bounty is hunting; click the status pill to pause."
+    or "[Nidal Bounty] Loaded. Press START to begin the target scan.")

@@ -1277,6 +1277,7 @@ local SpeedBoostController = {
     OriginalWalkSpeed = nil,
     WalkSpeedConnection = nil,
     LastJumpAt = 0,
+    LastAirJumpAt = 0,
     Stopping = false,
 }
 
@@ -3224,13 +3225,31 @@ TrackConnection(RunService.PreSimulation:Connect(function()
         humanoid:Move(Vector3.zero, false)
     end
 
-    -- Keep forward movement active while triggering a real Humanoid jump state.
-    if horizontalDistance > 18
-        and humanoid.FloorMaterial ~= Enum.Material.Air
-        and os.clock() - SpeedBoostController.LastJumpAt >= 0.82 then
-        SpeedBoostController.LastJumpAt = os.clock()
-        pcall(function()
-            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    -- Adapt jumps to both horizontal distance and the target's height.
+    -- Ground jumps preserve the existing chase behaviour; repeated Space taps
+    -- request Blox Fruits Sky Jumps when one jump cannot reach the target.
+    local now = os.clock()
+    local targetVerticalGap = predicted.Y - root.Position.Y
+    local isGrounded = humanoid.FloorMaterial ~= Enum.Material.Air
+
+    if isGrounded then
+        if (horizontalDistance > 18 or targetVerticalGap > 6)
+            and now - SpeedBoostController.LastJumpAt >= 0.82 then
+            SpeedBoostController.LastJumpAt = now
+            SpeedBoostController.LastAirJumpAt = now
+            pcall(function()
+                humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            end)
+        end
+    elseif targetVerticalGap > 12
+        and root.AssemblyLinearVelocity.Y <= 7
+        and now - SpeedBoostController.LastAirJumpAt >= 0.72 then
+        -- Only tap Space near the jump apex / while falling, not continuously
+        -- during ascent. The game's own Sky Jump ability decides if another
+        -- air jump is currently available.
+        SpeedBoostController.LastAirJumpAt = now
+        task.spawn(function()
+            PressKey("Space", 0.075)
         end)
     end
 end))

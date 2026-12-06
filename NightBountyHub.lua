@@ -278,7 +278,7 @@ local function BuildMenu()
         return row
     end
 
-    local function AddRow(title, height)
+    local function AddRow(title, height, titleWidth)
         local row = New("Frame", Scroll, {
             Size = UDim2.new(1, -6, 0, height or 36),
             BackgroundColor3 = Color3.fromRGB(34, 42, 55),
@@ -290,7 +290,7 @@ local function BuildMenu()
         table.insert(state.Rows, row)
         New("TextLabel", row, {
             Position = UDim2.fromOffset(12, 0),
-            Size = UDim2.new(1, -250, 1, 0),
+            Size = UDim2.new(0, titleWidth or 365, 1, 0),
             BackgroundTransparency = 1,
             Font = Enum.Font.Gotham,
             Text = title,
@@ -434,7 +434,7 @@ local function BuildMenu()
 
     local function AddSkillGroup(title, prefix, settingsKey, weaponTip, availableKeys)
         AddSection(title .. " skills")
-        local row = AddRow("Enabled skill keys", 42)
+        local row = AddRow("Enabled skill keys", 42, 150)
         local chipWidth = 37
         for index, skillKey in ipairs(availableKeys) do
             local chip = New("TextButton", row, {
@@ -469,7 +469,30 @@ local function BuildMenu()
             Refresh()
         end
 
-        AddToggle(title .. " · V4 only", "V4Only", prefix .. "V4Only")
+        local v4Row = AddRow(title .. " · V4 only")
+        local v4Button = New("TextButton", v4Row, {
+            Position = UDim2.new(1, -93, 0.5, -12),
+            Size = UDim2.fromOffset(80, 24),
+            BackgroundColor3 = Color3.fromRGB(52, 58, 72),
+            BorderSizePixel = 0,
+            AutoButtonColor = false,
+            Font = Enum.Font.GothamBold,
+            Text = "OFF",
+            TextColor3 = Color3.fromRGB(181, 190, 207),
+            TextSize = 9,
+        })
+        AddCorner(v4Button, 7)
+        local function RefreshV4()
+            local enabled = Backend.Settings.V4Only[weaponTip] == true
+            v4Button.Text = enabled and "ON" or "OFF"
+            v4Button.BackgroundColor3 = enabled and Color3.fromRGB(24, 105, 90) or Color3.fromRGB(53, 58, 68)
+            v4Button.TextColor3 = enabled and Color3.fromRGB(220, 255, 242) or Color3.fromRGB(180, 190, 203)
+        end
+        TrackConnection(v4Button.Activated:Connect(function()
+            InvokeControl(prefix .. "V4Only", Backend.Settings.V4Only[weaponTip] ~= true)
+            RefreshV4()
+        end))
+        RefreshV4()
         -- Use the original RJR slider controls for every supported hold value.
         for _, skillKey in ipairs(availableKeys) do
             local controlId = prefix .. "Hold" .. skillKey
@@ -576,12 +599,13 @@ local function BuildMenu()
         Backend:SetControl("AutoBounty", Backend.Settings.AutoBounty ~= true)
     end))
 
+    local OpenButton
     TrackConnection(HideButton.Activated:Connect(function()
         Panel.Visible = false
         OpenButton.Visible = true
     end))
 
-    local OpenButton = New("TextButton", Screen, {
+    OpenButton = New("TextButton", Screen, {
         Name = "OpenNidalMenu",
         AnchorPoint = Vector2.new(0, 0.5),
         Position = UDim2.new(0, 16, 0.5, 0),

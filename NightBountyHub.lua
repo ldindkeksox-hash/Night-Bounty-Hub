@@ -1395,24 +1395,8 @@ local function StopMovement()
     end
 end
 
-local function FindGravityFruitTool()
-    local containers = { LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }
-    for _, container in ipairs(containers) do
-        if container then
-            for _, tool in ipairs(container:GetChildren()) do
-                if tool:IsA("Tool")
-                    and string.find(string.lower(tostring(tool.Name)), "gravity", 1, true) then
-                    return tool
-                end
-            end
-        end
-    end
-    return nil
-end
-
 local function StartGravityRushIfNeeded()
     if not Settings.GravityTP or GravityTeleportBusy or not CurrentTarget then return false end
-    -- Gravity's held F has a longer cooldown than a normal tap.
     if os.clock() - GravityTeleportLastAt < 6.0 then return false end
 
     local targetPlayer = CurrentTarget
@@ -1420,172 +1404,64 @@ local function StartGravityRushIfNeeded()
     local myCharacter = GetCharacter(LocalPlayer)
     local myRoot = GetRoot(LocalPlayer)
     local humanoid = GetHumanoid(LocalPlayer)
-    local fruit = FindGravityFruitTool()
-    if not (targetRoot and myRoot and humanoid and humanoid.Health > 0 and fruit) then return false end
+    if not (targetRoot and myCharacter and myRoot and humanoid and humanoid.Health > 0) then
+        return false
+    end
 
     local distance = (targetRoot.Position - myRoot.Position).Magnitude
-    if distance <= 1000 then return false end
+    -- Keep normal combat movement for nearby targets; instant TP is for long-range approach.
+    if distance <= 350 then return false end
 
     GravityTeleportBusy = true
     GravityTeleportLastAt = os.clock()
     GravityTeleportToken += 1
     local token = GravityTeleportToken
-    local previousTool = myCharacter and myCharacter:FindFirstChildOfClass("Tool")
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
     local startPosition = myRoot.Position
+
+    -- Stop the normal chase controller for the single teleport frame.
     StopMovement()
 
     TrackThread(task.spawn(function()
-        local fHeld = false
-        local savedCamera = nil
-        local activeCamera = Workspace.CurrentCamera
-        local ownsSpectate = false
-        local originalMouse = nil
-
-        local function ReleaseGravityF()
-            if fHeld then
-                pcall(function()
-                    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game)
-                end)
-                fHeld = false
-            end
-        end
-
-        local function RestoreGravityAim()
-            ReleaseGravityF()
-            if originalMouse then
-                pcall(function()
-                    VirtualInputManager:SendMouseMoveEvent(
-                        math.floor(originalMouse.X), math.floor(originalMouse.Y), game
-                    )
-                end)
-                originalMouse = nil
-            end
-            if savedCamera and activeCamera and activeCamera.Parent then
-                pcall(function()
-                    activeCamera.CameraType = savedCamera.Type
-                    if savedCamera.Subject and savedCamera.Subject.Parent then
-                        activeCamera.CameraSubject = savedCamera.Subject
-                    end
-                    activeCamera.CFrame = savedCamera.CFrame
-                    activeCamera.FieldOfView = savedCamera.FieldOfView
-                end)
-                savedCamera = nil
-            end
-            if ownsSpectate and CameraController.Active and CameraController.Target == targetPlayer then
-                StopTargetSpectate()
-                ownsSpectate = false
-            end
-        end
-
         local ok, err = pcall(function()
-            if fruit.Parent ~= myCharacter then
-                humanoid:EquipTool(fruit)
-                task.wait(0.25)
-            end
-            if not (fruit.Parent == LocalPlayer.Character) then
-                error("Gravity fruit could not be equipped")
-            end
-            if CurrentTarget ~= targetPlayer or not targetPlayer.Parent then return end
-
-            -- Gravity F is Shooting Star: hold to mount the star, release to launch
-            -- it toward the cursor. Keep the target under the cursor while charging.
-            if Settings.SpectateTarget and not CameraController.Active then
-                StartTargetSpectate(targetPlayer)
-                ownsSpectate = CameraController.Active and CameraController.Target == targetPlayer
+            if not Alive() or token ~= GravityTeleportToken
+                or CurrentTarget ~= targetPlayer or not targetPlayer.Parent then
+                return
             end
 
-            activeCamera = Workspace.CurrentCamera
-            if not activeCamera then error("Camera unavailable for Gravity F aim") end
-            if not (CameraController.Active and CameraController.Target == targetPlayer) then
-                savedCamera = {
-                    Type = activeCamera.CameraType,
-                    Subject = activeCamera.CameraSubject,
-                    CFrame = activeCamera.CFrame,
-                    FieldOfView = activeCamera.FieldOfView,
-                }
-                activeCamera.CameraType = Enum.CameraType.Scriptable
-            end
-            originalMouse = UserInputService:GetMouseLocation()
-
-            local function AimGravityAtTarget()
-                local liveTargetRoot = GetRoot(targetPlayer)
-                if not liveTargetRoot or not activeCamera or not activeCamera.Parent then return false end
-
-                if not (CameraController.Active and CameraController.Target == targetPlayer) then
-                    activeCamera.CFrame = CFrame.lookAt(activeCamera.CFrame.Position, liveTargetRoot.Position)
-                end
-
-                local screenPoint = activeCamera:WorldToScreenPoint(liveTargetRoot.Position)
-                if screenPoint.Z <= 0 then return false end
-                local viewport = activeCamera.ViewportSize
-                local x = math.clamp(screenPoint.X, 2, math.max(2, viewport.X - 2))
-                local y = math.clamp(screenPoint.Y, 2, math.max(2, viewport.Y - 2))
-                local moved = pcall(function()
-                    VirtualInputManager:SendMouseMoveEvent(math.floor(x), math.floor(y), game)
-                end)
-                return moved
+            local liveTargetRoot = GetRoot(targetPlayer)
+            local liveCharacter = GetCharacter(LocalPlayer)
+            local liveRoot = GetRoot(LocalPlayer)
+            local liveHumanoid = GetHumanoid(LocalPlayer)
+            if not (liveTargetRoot and liveCharacter and liveRoot
+                and liveHumanoid and liveHumanoid.Health > 0) then
+                return
             end
 
-            if not AimGravityAtTarget() then
-                error("Could not place the Gravity F cursor on the target")
-            end
+            -- Place the character just behind the target and face toward them.
+            -- Pivot the character root once; normal high-speed chase takes over next frame.
+            local predictedTarget = liveTargetRoot.Position
+                + liveTargetRoot.AssemblyLinearVelocity * 0.12
+            local destination = predictedTarget
+                - liveTargetRoot.CFrame.LookVector * 10
+                + Vector3.new(0, 3, 0)
+            local destinationCFrame = CFrame.lookAt(destination, predictedTarget)
 
-            local pressed, pressError = pcall(function()
-                VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
-            end)
-            if not pressed then error("Could not hold Gravity F: " .. tostring(pressError)) end
-            fHeld = true
+            liveRoot.CFrame = destinationCFrame
+            liveRoot.AssemblyLinearVelocity = Vector3.zero
+            liveRoot.AssemblyAngularVelocity = Vector3.zero
 
-            local holdDeadline = os.clock() + 0.9
-            while Alive() and token == GravityTeleportToken
-                and CurrentTarget == targetPlayer and targetPlayer.Parent
-                and os.clock() < holdDeadline do
-                AimGravityAtTarget()
-                task.wait(0.04)
-            end
-
-            if CurrentTarget == targetPlayer and targetPlayer.Parent then
-                AimGravityAtTarget()
-            end
-            ReleaseGravityF()
-            task.wait(0.08)
-            RestoreGravityAim()
-
-            -- Let the Shooting Star travel before handing control back to the
-            -- regular high-speed chase. Never spam the F remote while mounted.
-            local flightFlag = fruit:FindFirstChild("InFlight", true)
-                or (myCharacter and myCharacter:FindFirstChild("InFlight", true))
-            local sawFlight = flightFlag and flightFlag:IsA("BoolValue") and flightFlag.Value
-            local minTravelEnd = os.clock() + 1.4
-            local travelDeadline = os.clock() + 4.2
-            while Alive() and token == GravityTeleportToken
-                and CurrentTarget == targetPlayer and targetPlayer.Parent
-                and os.clock() < travelDeadline do
-                if flightFlag and flightFlag.Parent and flightFlag:IsA("BoolValue") then
-                    if flightFlag.Value then
-                        sawFlight = true
-                    elseif sawFlight and os.clock() >= minTravelEnd then
-                        break
-                    end
-                elseif os.clock() >= minTravelEnd + 1.4 then
-                    break
-                end
-                task.wait(0.1)
-            end
-
-            local currentRoot = GetRoot(LocalPlayer)
-            if currentRoot and (currentRoot.Position - startPosition).Magnitude < 60 then
-                LastError = "Gravity F did not launch: check that Shooting Star is unlocked (50 mastery) and has enough energy."
+            -- Let the physics/network step apply the new character transform before resuming chase.
+            task.wait(0.12)
+            local afterRoot = GetRoot(LocalPlayer)
+            if afterRoot and (afterRoot.Position - destination).Magnitude > 80 then
+                LastError = "Instant TP was corrected by the server; normal chase will continue."
+            else
+                LastError = nil
             end
         end)
 
-        RestoreGravityAim()
         if not ok then
-            LastError = "Gravity F rush: " .. tostring(err)
-        end
-        if previousTool and backpack and previousTool.Parent == backpack and humanoid.Parent then
-            pcall(function() humanoid:EquipTool(previousTool) end)
+            LastError = "Instant TP: " .. tostring(err)
         end
         GravityTeleportBusy = false
     end))
@@ -2491,7 +2367,7 @@ local GravityButton = New("TextButton", TargetCard, {
     BorderSizePixel = 0,
     AutoButtonColor = false,
     Font = Enum.Font.GothamBold,
-    Text = "G-TP ON",
+    Text = "TP ON",
     TextColor3 = Color3.fromRGB(223, 245, 255),
     TextSize = 8,
 })
@@ -3103,7 +2979,7 @@ UpdateHUD = function()
 
     CameraButton.Text = Settings.SpectateTarget and "VIEW  ON" or "VIEW  OFF"
     CameraButton.BackgroundColor3 = Settings.SpectateTarget and Color3.fromRGB(24, 54, 72) or Color3.fromRGB(25, 31, 51)
-    GravityButton.Text = Settings.GravityTP and "G-TP ON" or "G-TP OFF"
+    GravityButton.Text = Settings.GravityTP and "TP ON" or "TP OFF"
     GravityButton.BackgroundColor3 = Settings.GravityTP and Color3.fromRGB(47, 39, 82) or Color3.fromRGB(25, 31, 51)
 
     AllSkillsButton.Text = Settings.AutoSkills and "ALL SKILLS ON" or "ALL SKILLS OFF"

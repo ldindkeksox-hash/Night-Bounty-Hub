@@ -312,8 +312,8 @@ local function GetTargetDistance(player)
 end
 
 
--- Silent-aim adaptation from Nidal Hub's M1/skill target and prediction options.
--- The target lock follows the Auto Bounty target when one exists.
+-- Silent-aim target selection, skill-key filtering and prediction configuration.
+-- The selected method can use the nearest valid player or the current bounty target.
 do
     local function IsSkillKey(keyName)
         return Settings.AimSkillKeys[keyName] == true
@@ -2006,7 +2006,7 @@ local function MakeAimSettingRow(title, description, y, height)
     local descriptionLabel
     if description then
         descriptionLabel = MakeLabel(row, description, UDim2.fromOffset(11, 19),
-            UDim2.new(1, -22, 0, height - 19), Enum.Font.Gotham, 8,
+            UDim2.new(1, -145, 0, height - 19), Enum.Font.Gotham, 8,
             Color3.fromRGB(143, 156, 183))
         descriptionLabel.TextWrapped = true
         descriptionLabel.ZIndex = 32

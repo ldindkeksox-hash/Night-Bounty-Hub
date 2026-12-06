@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
 local ENV = _G
@@ -98,6 +99,213 @@ local Settings = {
     ServerMaxPlayers = 12,
     AutoHop = true,
 }
+
+-- Persistent settings, following Nidal Hub's JSON-file + autosave pattern.
+-- AutoBounty itself is deliberately transient: the script always launches paused.
+local CONFIG_FILE = "NightBountyHub.json"
+local PERSISTED_SETTING_KEYS = {
+    "SpectateTarget",
+    "GravityTP",
+    "AutoAttack",
+    "AutoSkills",
+    "AutoPVP",
+    "AutoHaki",
+    "AutoKen",
+    "AutoV3",
+    "AutoV4",
+    "WalkOnWater",
+    "AimM1",
+    "AimSkills",
+    "AimPrediction",
+    "Aim360",
+    "AimMethod",
+    "AimTargetPlayers",
+    "AimSkillKeys",
+    "AutoSoru",
+    "AutoFlee",
+    "ESP",
+    "FleeHP",
+    "TargetLockSeconds",
+    "TargetSkipSeconds",
+    "MaxTargetDistance",
+    "MaxLevelGap",
+    "ChaseSpeed",
+    "AttackRange",
+    "M1Interval",
+    "HoldWeapon",
+    "AutoEquip",
+    "ServerRegion",
+    "ServerMaxPlayers",
+    "AutoHop",
+}
+
+local ConfigReady = false
+local ConfigDirty = false
+local ConfigSaving = false
+local ConfigWarningShown = false
+local LastConfigFingerprint = nil
+
+local NumericSettingLimits = {
+    FleeHP = { 1, 100 },
+    TargetLockSeconds = { 5, 600 },
+    TargetSkipSeconds = { 1, 300 },
+    MaxTargetDistance = { 100, 100000 },
+    MaxLevelGap = { 0, 10000 },
+    ChaseSpeed = { 80, 380 },
+    AttackRange = { 25, 1000 },
+    M1Interval = { 0.30, 2.50 },
+    ServerMaxPlayers = { 1, 20 },
+}
+
+local function DeepCopyConfigValue(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for key, child in pairs(value) do
+        if type(key) == "string" then
+            if type(child) == "boolean" or type(child) == "string" or type(child) == "number" then
+                copy[key] = child
+            end
+        end
+    end
+    return copy
+end
+
+local function CollectSettingsConfig()
+    local saved = {}
+    for _, key in ipairs(PERSISTED_SETTING_KEYS) do
+        local value = Settings[key]
+        if type(value) == "table" then
+            saved[key] = DeepCopyConfigValue(value)
+        elseif type(value) == "boolean" or type(value) == "number" or type(value) == "string" then
+            saved[key] = value
+        end
+    end
+    return { Version = 1, Settings = saved }
+end
+
+local function ValidateAndApplySetting(key, value)
+    local current = Settings[key]
+    if current == nil then return end
+
+    if key == "AimSkillKeys" then
+        if type(value) ~= "table" then return end
+        local validKeys = { Z = true, X = true, C = true, V = true, F = true }
+        local updated = DeepCopyConfigValue(current)
+        for skillKey in pairs(validKeys) do
+            if type(value[skillKey]) == "boolean" then
+                updated[skillKey] = value[skillKey]
+            end
+        end
+        Settings[key] = updated
+        return
+    end
+
+    if type(value) ~= type(current) then return end
+
+    if type(value) == "number" then
+        if value ~= value or value == math.huge or value == -math.huge then return end
+        local limits = NumericSettingLimits[key]
+        if limits then value = math.clamp(value, limits[1], limits[2]) end
+    elseif type(value) == "string" then
+        if #value > 48 then return end
+        if key == "AimMethod" and value ~= "Closest Player" and value ~= "Selected Player" then
+            return
+        end
+        if key == "HoldWeapon" then
+            local allowed = { Melee = true, Sword = true, ["Blox Fruit"] = true, Gun = true }
+            if not allowed[value] then return end
+        end
+    end
+
+    Settings[key] = value
+end
+
+local function LoadSettingsConfig()
+    if type(readfile) ~= "function" or type(isfile) ~= "function" then
+        return false
+    end
+    local exists = false
+    local okExists = pcall(function() exists = isfile(CONFIG_FILE) end)
+    if not okExists or not exists then return false end
+
+    local ok, decoded = pcall(function()
+        return HttpService:JSONDecode(readfile(CONFIG_FILE))
+    end)
+    if not ok or type(decoded) ~= "table" then
+        warn("[Night Bounty] Could not read settings file; using defaults.")
+        return false
+    end
+
+    local saved = type(decoded.Settings) == "table" and decoded.Settings or decoded
+    for _, key in ipairs(PERSISTED_SETTING_KEYS) do
+        if saved[key] ~= nil then
+            ValidateAndApplySetting(key, saved[key])
+        end
+    end
+    return true
+end
+
+local function SaveSettingsConfig()
+    if ConfigSaving or not ConfigReady or not ConfigDirty then return false end
+    if type(writefile) ~= "function" then
+        if not ConfigWarningShown then
+            ConfigWarningShown = true
+            warn("[Night Bounty] This executor does not expose writefile; settings cannot persist between launches.")
+        end
+        return false
+    end
+
+    ConfigSaving = true
+    local ok, err = pcall(function()
+        local encoded = HttpService:JSONEncode(CollectSettingsConfig())
+        writefile(CONFIG_FILE, encoded)
+        LastConfigFingerprint = encoded
+    end)
+    ConfigSaving = false
+
+    if ok then
+        ConfigDirty = false
+        return true
+    end
+
+    if not ConfigWarningShown then
+        ConfigWarningShown = true
+        warn("[Night Bounty] Settings save failed: " .. tostring(err))
+    end
+    return false
+end
+
+local function SaveConfiguration()
+    if ConfigReady then ConfigDirty = true end
+end
+
+local hadSavedConfig = LoadSettingsConfig()
+ConfigReady = true
+if not hadSavedConfig then
+    -- Create an initial config file with this version's defaults on first run.
+    ConfigDirty = true
+end
+
+local function StartSettingsAutoSave()
+    TrackThread(task.spawn(function()
+        while Alive() do
+            task.wait(0.75)
+            local ok, fingerprint = pcall(function()
+                return HttpService:JSONEncode(CollectSettingsConfig())
+            end)
+            if ok and fingerprint then
+                if LastConfigFingerprint == nil then
+                    LastConfigFingerprint = fingerprint
+                elseif fingerprint ~= LastConfigFingerprint then
+                    ConfigDirty = true
+                end
+            end
+            if ConfigDirty then SaveSettingsConfig() end
+        end
+    end))
+end
+
+StartSettingsAutoSave()
 
 local Stats = {
     StartedAt = os.clock(),
@@ -1099,6 +1307,11 @@ local function StopWalkOnWater()
     RestoreWalkOnWater()
 end
 
+-- Restore the saved Walk on Water preference on launch.
+if Settings.WalkOnWater then
+    StartWalkOnWater()
+end
+
 local function TryAutoSoru()
     if not Settings.AutoSoru or os.clock() - LastSoruAt < 10 then return end
     local myRoot = GetRoot(LocalPlayer)
@@ -2037,6 +2250,7 @@ local function MakeAimSwitch(row, y, settingName)
 
     TrackConnection(track.Activated:Connect(function()
         Settings[settingName] = not Settings[settingName]
+        SaveConfiguration()
         if settingName == "AimSkills" and not Settings.AimSkills then
             AimController.SkillActiveUntil = 0
             table.clear(AimController.HeldSkillKeys)
@@ -2109,6 +2323,7 @@ for index, skillKey in ipairs(SkillKeysInOrder) do
     SkillKeyButtons[skillKey] = { Button = chip, Stroke = rim }
     TrackConnection(chip.Activated:Connect(function()
         Settings.AimSkillKeys[skillKey] = not Settings.AimSkillKeys[skillKey]
+        SaveConfiguration()
         if RefreshAimConfig then RefreshAimConfig() end
     end))
 end
@@ -2168,6 +2383,7 @@ for index, methodName in ipairs(MethodValues) do
     MethodOptionButtons[methodName] = { Button = option, Stroke = rim }
     TrackConnection(option.Activated:Connect(function()
         Settings.AimMethod = methodName
+        SaveConfiguration()
         MethodPopup.Visible = false
         if RefreshAimConfig then RefreshAimConfig() end
     end))

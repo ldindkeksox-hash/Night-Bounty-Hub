@@ -109,7 +109,7 @@ local Settings = {
 
 -- Persistent settings, following Nidal Hub's JSON-file + autosave pattern.
 -- AutoBounty itself is deliberately transient: the script always launches paused.
-local CONFIG_FILE = "NightBountyHub.json"
+local CONFIG_FILE = "NidalBountyHub.json"
 local PERSISTED_SETTING_KEYS = {
     "SpectateTarget",
     "GravityTP",
@@ -2389,11 +2389,13 @@ local function New(className, parent, properties)
 end
 
 local GuiParent = GetGuiParent()
-local oldGui = GuiParent:FindFirstChild("NightBountyHub")
-if oldGui then oldGui:Destroy() end
+for _, oldName in ipairs({ "NidalBountyHub", "NightBountyHub" }) do
+    local oldGui = GuiParent:FindFirstChild(oldName)
+    if oldGui then oldGui:Destroy() end
+end
 
 local Screen = New("ScreenGui", GuiParent, {
-    Name = "NightBountyHub",
+    Name = "NidalBountyHub",
     ResetOnSpawn = false,
     IgnoreGuiInset = true,
     DisplayOrder = 10020,
@@ -2456,22 +2458,35 @@ local Top = New("Frame", Panel, {
     Position = UDim2.fromOffset(14, 7),
     Size = UDim2.new(1, -28, 0, 27),
 })
+for index, dotColor in ipairs({
+    Color3.fromRGB(255, 95, 86),
+    Color3.fromRGB(255, 190, 64),
+    Color3.fromRGB(48, 209, 88),
+}) do
+    local dot = New("Frame", Top, {
+        Position = UDim2.fromOffset((index - 1) * 13, 8),
+        Size = UDim2.fromOffset(8, 8),
+        BackgroundColor3 = dotColor,
+        BorderSizePixel = 0,
+    })
+    New("UICorner", dot, { CornerRadius = UDim.new(1, 0) })
+end
 local Title = New("TextLabel", Top, {
     BackgroundTransparency = 1,
     Position = UDim2.fromOffset(43, 0),
     Size = UDim2.fromOffset(118, 25),
     Font = Enum.Font.GothamBold,
-    Text = "Auto Bounty",
+    Text = "Nidal Bounty Hub",
     TextColor3 = Color3.fromRGB(240, 244, 255),
     TextSize = 13,
     TextXAlignment = Enum.TextXAlignment.Left,
 })
 local Version = New("TextLabel", Top, {
     BackgroundTransparency = 1,
-    Position = UDim2.fromOffset(164, 3),
-    Size = UDim2.fromOffset(102, 20),
+    Position = UDim2.fromOffset(194, 4),
+    Size = UDim2.fromOffset(88, 18),
     Font = Enum.Font.Gotham,
-    Text = "Nidal Hub",
+    Text = "AUTO BOUNTY",
     TextColor3 = Color3.fromRGB(130, 148, 180),
     TextSize = 10,
     TextXAlignment = Enum.TextXAlignment.Left,
@@ -2668,10 +2683,6 @@ CameraButton.Visible = false
 GravityButton.Visible = false
 CameraHint.Visible = false
 TargetLockLabel.Visible = false
-OptionRow.Visible = false
-KenRow.Visible = false
-Footer.Visible = false
-ErrorLabel.Visible = false
 ButtonRow.Position = UDim2.fromOffset(10, 240)
 ResetButton.Position = UDim2.fromOffset(0, 0)
 ResetButton.Size = UDim2.fromOffset(86, 32)
@@ -3090,6 +3101,10 @@ end)()
 
 Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 315), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
 ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 335), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
+OptionRow.Visible = false
+KenRow.Visible = false
+Footer.Visible = false
+ErrorLabel.Visible = false
 table.insert(ENV.__NightBountyAimUI.MainDashboardObjects, Footer)
 table.insert(ENV.__NightBountyAimUI.MainDashboardObjects, ErrorLabel)
 

@@ -343,6 +343,10 @@ local function LoadSettingsConfig()
     end
 
     local saved = type(decoded.Settings) == "table" and decoded.Settings or decoded
+    if saved.AutoLoadConfig == false then
+        Settings.AutoLoadConfig = false
+        return false
+    end
     for _, key in ipairs(PERSISTED_SETTING_KEYS) do
         if saved[key] ~= nil then
             ValidateAndApplySetting(key, saved[key])
@@ -3984,6 +3988,8 @@ TrackConnection(StartButton.MouseButton1Click:Connect(function()
     else
         TraversalAssist.Start()
         NoTargetSince = os.clock()
+        ServerEnteredAt = os.clock()
+        MaxStayHopPending = false
         UpdateStatus("HUNTING")
     end
 end))

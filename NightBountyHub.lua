@@ -1421,6 +1421,90 @@ local BOUNTY_FAST_TP_ENTRANCES = {
     },
 }
 
+local function FindBountySpawnBypass(targetPosition, playerPosition)
+    -- Blox Fruits stores team spawn models under _WorldOrigin.PlayerSpawns.
+    -- The bypass chooses a server-recognized spawn different from the current
+    -- one, close enough to the player and nearest to the selected target.
+    local worldOrigin = Workspace:FindFirstChild("_WorldOrigin")
+    local playerSpawns = worldOrigin and worldOrigin:FindFirstChild("PlayerSpawns")
+    local teamSpawns = playerSpawns and playerSpawns:FindFirstChild(tostring(LocalPlayer.Team))
+    if not teamSpawns then return nil end
+
+    local locations = worldOrigin and worldOrigin:FindFirstChild("Locations")
+    local targetArea = ""
+    if locations then
+        for _, location in ipairs(locations:GetChildren()) do
+            local mesh = location:FindFirstChild("Mesh")
+            local radius = mesh and mesh.Scale and mesh.Scale.X
+            if radius and (location.Position - targetPosition).Magnitude <= radius then
+                targetArea = location.Name
+                break
+            end
+        end
+    end
+
+    local lowerArea = string.lower(targetArea)
+    if targetArea == ""
+        or string.find(lowerArea, "dimension", 1, true)
+        or string.find(lowerArea, "submerged", 1, true)
+        or string.find(lowerArea, "under", 1, true)
+        or targetArea == "Sealed Cavern" then
+        return nil
+    end
+
+    local data = LocalPlayer:FindFirstChild("Data")
+    local lastSpawnValue = data and data:FindFirstChild("LastSpawnPoint")
+    if lastSpawnValue and tostring(lastSpawnValue.Value) == "SubmergedIsland" then
+        return nil
+    end
+
+    local function ModelPosition(model)
+        local ok, pivot = pcall(function() return model:GetModelCFrame() end)
+        if ok and typeof(pivot) == "CFrame" then return pivot.Position end
+        ok, pivot = pcall(function() return model:GetPivot() end)
+        if ok and typeof(pivot) == "CFrame" then return pivot.Position end
+        return nil
+    end
+
+    local currentSpawn, currentSpawnDistance = nil, math.huge
+    local spawnModels = teamSpawns:GetChildren()
+    for _, model in ipairs(spawnModels) do
+        if model.Name ~= "Leviathan" then
+            local position = ModelPosition(model)
+            if position then
+                local d = (position - playerPosition).Magnitude
+                if d < currentSpawnDistance and d <= 5000 then
+                    currentSpawn, currentSpawnDistance = model, d
+                end
+            end
+        end
+    end
+
+    if not currentSpawn then return nil end
+
+    local bestModel, bestCFrame, bestTargetDistance = nil, nil, math.huge
+    for _, model in ipairs(spawnModels) do
+        if model ~= currentSpawn and model.Name ~= "Leviathan" then
+            local position = ModelPosition(model)
+            if position then
+                local fromPlayer = (position - playerPosition).Magnitude
+                local fromTarget = (position - targetPosition).Magnitude
+                if fromPlayer <= 10000 and fromTarget < bestTargetDistance then
+                    local ok, pivot = pcall(function() return model:GetModelCFrame() end)
+                    if not ok or typeof(pivot) ~= "CFrame" then
+                        ok, pivot = pcall(function() return model:GetPivot() end)
+                    end
+                    if ok and typeof(pivot) == "CFrame" then
+                        bestModel, bestCFrame, bestTargetDistance = model, pivot, fromTarget
+                    end
+                end
+            end
+        end
+    end
+
+    return bestModel, bestCFrame, bestTargetDistance
+end
+
 local function FindNearestBountyEntrance(position)
     local entrances = BOUNTY_FAST_TP_ENTRANCES[GetSeaName()]
     if not entrances then return nil, math.huge end
@@ -1467,58 +1551,82 @@ StartGravityRushIfNeeded = function()
                 return
             end
 
-            -- First try the public Auto-Bounty BTP pattern: repeatedly request
-            -- the target-adjacent position while the Humanoid is in Physics.
-            -- A single local CFrame write is commonly corrected by the server,
-            -- so every attempt is bounded and followed by a distance check.
-            local directArrived = false
-            local directDeadline = os.clock() + 1.25
-            while Alive() and token == GravityTeleportToken
-                and CurrentTarget == targetPlayer and os.clock() < directDeadline do
-                local currentRoot = GetRoot(LocalPlayer)
-                local currentTargetRoot = GetRoot(targetPlayer)
-                local currentHumanoid = GetHumanoid(LocalPlayer)
-                if not currentRoot or not currentTargetRoot or not currentHumanoid
-                    or currentHumanoid.Health <= 0 then
-                    break
+            -- First use a server-recognized team spawn when the target is
+            -- farther than 8,000 studs. This avoids arbitrary CFrame-to-player
+            -- warps that the server commonly rolls back.
+            if distance > 8000 then
+                local spawnModel, spawnCFrame = FindBountySpawnBypass(targetRoot.Position, startPosition)
+                if spawnModel and spawnCFrame then
+                    local currentCharacter = GetCharacter(LocalPlayer)
+                    local currentHumanoid = GetHumanoid(LocalPlayer)
+                    local commF = GetCommF()
+                    if currentCharacter and currentHumanoid and currentHumanoid.Health > 0
+                        and commF and commF:IsA("RemoteFunction") then
+                        local lastSpawnScript = currentCharacter:FindFirstChild("LastSpawnPoint")
+                        if lastSpawnScript then
+                            pcall(function() lastSpawnScript.Disabled = true end)
+                        end
+
+                        local spawnRequestOk, spawnRequestError = pcall(function()
+                            commF:InvokeServer("SetLastSpawnPoint", spawnModel.Name)
+                            commF:InvokeServer("SetSpawnPoint")
+                        end)
+
+                        if spawnRequestOk and Alive() and token == GravityTeleportToken
+                            and CurrentTarget == targetPlayer and GetCharacter(LocalPlayer) == currentCharacter then
+                            pcall(function()
+                                currentCharacter:PivotTo(spawnCFrame)
+                                currentHumanoid:ChangeState(15)
+                            end)
+
+                            -- Wait through the same interval in which the old
+                            -- arbitrary CFrame teleport was being rolled back.
+                            local stableSince = nil
+                            local verifyDeadline = os.clock() + 1.8
+                            local stableArrival = false
+                            while Alive() and token == GravityTeleportToken
+                                and CurrentTarget == targetPlayer and os.clock() < verifyDeadline do
+                                local currentRoot = GetRoot(LocalPlayer)
+                                local currentTargetRoot = GetRoot(targetPlayer)
+                                if currentRoot and currentTargetRoot
+                                    and (currentRoot.Position - spawnCFrame.Position).Magnitude <= 450
+                                    and (currentTargetRoot.Position - currentRoot.Position).Magnitude
+                                        <= math.max(1500, distance - 500) then
+                                    stableSince = stableSince or os.clock()
+                                    if os.clock() - stableSince >= 0.65 then
+                                        stableArrival = true
+                                        break
+                                    end
+                                else
+                                    stableSince = nil
+                                end
+                                task.wait(0.05)
+                            end
+
+                            if stableArrival then
+                                LastError = nil
+                                return
+                            end
+                            LastError = "Spawn-point bypass was not retained by the server; normal chase continues."
+                        else
+                            LastError = "Spawn-point bypass request failed: " .. tostring(spawnRequestError)
+                        end
+                    end
                 end
-
-                local targetDistance = (currentTargetRoot.Position - currentRoot.Position).Magnitude
-                if targetDistance <= 250 then
-                    directArrived = true
-                    break
-                end
-
-                pcall(function()
-                    currentHumanoid:ChangeState(15)
-                    currentRoot.CFrame = currentTargetRoot.CFrame * CFrame.new(0, 0, 12)
-                end)
-                task.wait(0.1)
             end
 
-            -- Verify that the server kept the position near the moving target.
-            local verifyRoot = GetRoot(LocalPlayer)
-            local verifyTargetRoot = GetRoot(targetPlayer)
-            if verifyRoot and verifyTargetRoot
-                and (verifyTargetRoot.Position - verifyRoot.Position).Magnitude <= 250 then
-                directArrived = true
-            end
-
-            if directArrived then
-                LastError = nil
-                return
-            end
-
-            -- If the server rejects the target-adjacent BTP, use a map entrance
-            -- only when it actually shortens the remaining route.
+            -- If no valid spawn was available (or the server rejected it),
+            -- use requestEntrance only when a known entrance shortens the route.
             if not entrance or entranceDistance + 500 >= distance then
-                LastError = "Direct BTP was rejected; no useful entrance is available, normal chase continues."
+                if not LastError then
+                    LastError = "No accepted spawn/entrance bypass; normal chase continues."
+                end
                 return
             end
 
             local commF = GetCommF()
             if not commF or not commF:IsA("RemoteFunction") then
-                LastError = "Direct BTP was rejected; CommF_ is unavailable, normal chase continues."
+                LastError = "Fast TP fallback: CommF_ is unavailable; normal chase continues."
                 return
             end
 

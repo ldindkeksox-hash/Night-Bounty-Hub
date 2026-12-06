@@ -3888,26 +3888,27 @@ table.insert(ENV.__NightBountyAimUI.MainDashboardObjects, ErrorLabel)
 
 -- Drag support for the compact overlay.
 do
-    local dragging = false
-    local dragInput, dragStart, startPosition
+    -- Store drag state in one local table to stay below Luau's 200-register limit.
+    local dragState = { Dragging = false, Input = nil, Start = nil, Position = nil }
     TrackConnection(Top.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPosition = Panel.Position
+            dragState.Dragging = true
+            dragState.Start = input.Position
+            dragState.Position = Panel.Position
             input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                if input.UserInputState == Enum.UserInputState.End then dragState.Dragging = false end
             end)
         end
     end))
     TrackConnection(Top.InputChanged:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
+            dragState.Input = input
         end
     end))
     TrackConnection(game:GetService("UserInputService").InputChanged:Connect(function(input)
-        if dragging and input == dragInput then
-            local delta = input.Position - dragStart
+        if dragState.Dragging and input == dragState.Input then
+            local delta = input.Position - dragState.Start
+            local startPosition = dragState.Position
             Panel.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X,
                 startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
         end

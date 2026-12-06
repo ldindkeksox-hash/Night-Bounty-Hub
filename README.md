@@ -65,14 +65,19 @@ The chase speed has been restored to the original values: maximum `320`, with th
 
 ## Aim options
 
-The aim options are inspired by Nidal Hub's `M1 R Aimbot`, `Skill Aimbot` and `Aim Prediction` controls.
+The **AIM CONFIG** button opens a separate settings page inside the same 520 × 356 px window; it does not resize the Night Bounty panel. The page mirrors the options visible in the supplied Nidal-style settings reference:
 
-- **M1 AIM** redirects local Mouse Hit/Target reads toward the Auto Bounty target; when Auto Bounty is not tracking anyone, it looks for a valid player near the cursor/FOV.
-- **SKILL AIM** applies the same target to the game's shared Mouse module and local Mouse target reads during the skill-key input window.
-- **PRED** leads moving targets for skills using recent position samples, distance and network ping. As in the Nidal Hub reference, prediction is for skills rather than M1.
-- The FOV circle is shown while either aim mode is enabled, if the executor supports the Drawing API.
+- **M1 R Aimbot** redirects local Mouse Hit/Target reads while the M1/R input window is active.
+- **Skill Aimbot** redirects the game's shared Mouse module and outgoing Vector3 arguments on remote calls during the selected skill-key activation window.
+- **Aimbot Skills** is a multi-select list for Z, X, C, V and F. All five are selected by default.
+- **Silent Aim Method** offers **Closest Player** (default), **Closest to Mouse**, and **Selected Player**. Selected Player uses the player currently locked by Night Bounty.
+- **360° Aim** allows the Closest Player and Selected Player methods to lock players outside the camera view. When disabled, those methods are limited to on-screen targets.
+- **Aim Prediction** estimates movement from recent position samples, distance and network ping. Prediction applies to skills only.
+- **Target Players** enables or disables player candidates.
 
-Aim redirection is executor- and game-version-dependent. It requires compatible hook support (notably `hookmetamethod` and, for the skill Mouse-module path, raw metatable access). The toggles can appear even when a particular executor does not expose those APIs.
+The defaults match the supplied settings screenshot: M1/R, Skill Aim, 360° Aim, Aim Prediction and Target Players are enabled; all five skill keys are selected; method is Closest Player. The cursor-following FOV circle and automatic camera rotation have been removed from the silent-aim path.
+
+Aim redirection is executor- and game-version-dependent. It requires compatible hook support (notably `hookmetamethod`, `getnamecallmethod`, and, for the skill Mouse-module path, raw metatable access). The settings page can appear even when a particular executor does not expose those APIs.
 
 ## Important limitations
 

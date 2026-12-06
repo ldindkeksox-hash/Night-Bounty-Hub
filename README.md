@@ -61,7 +61,7 @@ When `G-TP` is enabled and a Gravity fruit with its `InFlight` state is present,
 
 ## Combat and race options
 
-The chase speed has been restored to the original values: maximum `320`, with the distance formula `clamp(80 + distance * 0.42, 80, 320)`.
+The chase speed is set to a slightly reduced maximum of `300`, with the distance formula `clamp(80 + distance * 0.42, 80, 300)`. Older saved settings above `300` are clamped when loaded.
 
 - **ALL SKILLS** rotates through the skill keys of the tools found in Character/Backpack: Melee (Z/X/C), Sword (Z/X), Blox Fruit (Z/X/C/V/F) and Gun (Z/X). Only one Roblox Tool can be equipped at a time, so Night Bounty equips each item in turn. Skills are attempted when the selected target is within 140 studs; unavailable mastery/cooldown moves are ignored by the game.
 - The normal M1/register-hit attack continues with the currently equipped tool. For a Blox Fruit tool, the script also tries its `LeftClickRemote` M1 pattern; for Gun tools it additionally calls the tool's normal `Activate()` path on a 0.22-second throttle.

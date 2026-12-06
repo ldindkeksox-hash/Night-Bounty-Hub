@@ -431,7 +431,8 @@ end
 
 local function GetSeaName()
     local placeId = game.PlaceId
-    if placeId == 2753915549 or placeId == 85211729168715 then return "Sea 1" end
+    if placeId == 2753915549 or placeId == 85211729168715
+        or placeId == 113741252407134 or placeId == 114279672983750 then return "Sea 1" end
     if placeId == 4442272183 or placeId == 79091703265657 then return "Sea 2" end
     if placeId == 7449423635 or placeId == 100117331123089 then return "Sea 3" end
     return "Unknown Sea"
@@ -1401,25 +1402,27 @@ local StartGravityRushIfNeeded
 do
 -- These are the game's published/observed entrance destinations by Sea.
 -- requestEntrance is used only with this fixed allowlist, never with an arbitrary player CFrame.
+-- Key entrances by Sea instead of a single PlaceId: Blox Fruits uses
+-- multiple PlaceIds for the same Sea, so PlaceId-only lookup can reject a valid Sea.
 local BOUNTY_FAST_TP_ENTRANCES = {
-    [2753915549] = {
+    ["Sea 1"] = {
         Vector3.new(61163.8515625, 11.6796875, 1819.7841796875),
         Vector3.new(-4607.82275, 872.54248, -1667.55688),
         Vector3.new(-7894.6176757813, 5547.1416015625, -380.29119873047),
     },
-    [4442272183] = {
+    ["Sea 2"] = {
         Vector3.new(923.21252441406, 126.9760055542, 32852.83203125),
         Vector3.new(-6508.5581054688, 5000.034996032715, -132.83953857422),
         Vector3.new(2284.912109375, 15.537666320801, 905.48291015625),
     },
-    [7449423635] = {
+    ["Sea 3"] = {
         Vector3.new(-5083.26025390625, 314.605682373047, -3175.673095703125),
         Vector3.new(-12471.169921875, 374.94024658203, -7551.677734375),
     },
 }
 
 local function FindNearestBountyEntrance(position)
-    local entrances = BOUNTY_FAST_TP_ENTRANCES[game.PlaceId]
+    local entrances = BOUNTY_FAST_TP_ENTRANCES[GetSeaName()]
     if not entrances then return nil, math.huge end
 
     local nearest, nearestDistance = nil, math.huge
@@ -1449,7 +1452,8 @@ StartGravityRushIfNeeded = function()
     local entrance, entranceDistance = FindNearestBountyEntrance(targetRoot.Position)
     if not entrance then
         GravityTeleportLastAt = os.clock()
-        LastError = "Fast TP is unavailable in this Sea; normal chase will continue."
+        LastError = "Fast TP has no entrance data for PlaceId " .. tostring(game.PlaceId)
+            .. " (" .. GetSeaName() .. "); normal chase will continue."
         return false
     end
 

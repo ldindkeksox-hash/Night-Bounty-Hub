@@ -2544,8 +2544,15 @@ MakeLabel(SessionCard, "SESSION", UDim2.fromOffset(12, 8), UDim2.fromOffset(100,
 local EarnedValue = MakeLabel(SessionCard, "+0", UDim2.fromOffset(12, 26), UDim2.fromOffset(190, 30), Enum.Font.GothamBold, 24, Color3.fromRGB(244, 248, 255))
 MakeLabel(SessionCard, "Bounty earned", UDim2.fromOffset(12, 53), UDim2.fromOffset(180, 14), Enum.Font.Gotham, 10, Color3.fromRGB(129, 144, 170))
 local SessionMeta = MakeLabel(SessionCard, "Time 00:00:00   ·   Kills 0", UDim2.fromOffset(12, 80), UDim2.fromOffset(210, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(205, 215, 232))
-local TotalValue = MakeLabel(SessionCard, "Total bounty  —", UDim2.fromOffset(12, 105), UDim2.fromOffset(210, 18), Enum.Font.GothamMedium, 11, Color3.fromRGB(177, 193, 221))
+SessionMeta.Visible = false
+local SessionTimeLabel = MakeLabel(SessionCard, "Time elapsed", UDim2.fromOffset(12, 126), UDim2.fromOffset(120, 16), Enum.Font.Gotham, 10, Color3.fromRGB(145, 158, 177))
+local SessionTimeValue = MakeLabel(SessionCard, "00:00:00", UDim2.fromOffset(145, 126), UDim2.fromOffset(106, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(224, 230, 238), Enum.TextXAlignment.Right)
+local SessionKillsLabel = MakeLabel(SessionCard, "Kills", UDim2.fromOffset(12, 149), UDim2.fromOffset(120, 16), Enum.Font.Gotham, 10, Color3.fromRGB(145, 158, 177))
+local SessionKillsValue = MakeLabel(SessionCard, "0", UDim2.fromOffset(145, 149), UDim2.fromOffset(106, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(224, 230, 238), Enum.TextXAlignment.Right)
+local TotalLabel = MakeLabel(SessionCard, "Total bounty", UDim2.fromOffset(12, 173), UDim2.fromOffset(120, 16), Enum.Font.Gotham, 10, Color3.fromRGB(145, 158, 177))
+local TotalValue = MakeLabel(SessionCard, "—", UDim2.fromOffset(130, 173), UDim2.fromOffset(121, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(224, 230, 238), Enum.TextXAlignment.Right)
 local SeaValue = MakeLabel(SessionCard, GetSeaName() .. "  ·  " .. LocalPlayer.Name, UDim2.fromOffset(12, 124), UDim2.fromOffset(210, 14), Enum.Font.Gotham, 9, Color3.fromRGB(115, 135, 166))
+SeaValue.Visible = false
 
 MakeLabel(TargetCard, "TARGET", UDim2.fromOffset(12, 8), UDim2.fromOffset(100, 14), Enum.Font.GothamBold, 9, Color3.fromRGB(120, 139, 171))
 local TargetName = MakeLabel(TargetCard, "Searching for a player…", UDim2.fromOffset(72, 31), UDim2.fromOffset(172, 22), Enum.Font.GothamBold, 14, Color3.fromRGB(242, 246, 255))
@@ -2566,6 +2573,10 @@ local TargetHealthFill = New("Frame", TargetHealthBack, {
 })
 New("UICorner", TargetHealthFill, { CornerRadius = UDim.new(1, 0) })
 local TargetHealthText = MakeLabel(TargetCard, "Health  —", UDim2.fromOffset(12, 126), UDim2.fromOffset(158, 12), Enum.Font.Gotham, 9, Color3.fromRGB(137, 154, 183))
+TargetHealthText.Visible = false
+TargetDistance.Visible = false
+TargetBounty.Visible = false
+local TargetDistanceLabel = MakeLabel(TargetCard, "Distance", UDim2.fromOffset(12, 91), UDim2.fromOffset(100, 16), Enum.Font.Gotham, 10, Color3.fromRGB(160, 172, 190))
 local TargetDistanceValue = MakeLabel(TargetCard, "—", UDim2.fromOffset(145, 91), UDim2.fromOffset(103, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(229, 234, 241), Enum.TextXAlignment.Right)
 local TargetBountyLabel = MakeLabel(TargetCard, "Bounty", UDim2.fromOffset(12, 135), UDim2.fromOffset(100, 15), Enum.Font.Gotham, 10, Color3.fromRGB(160, 172, 190))
 local TargetBountyValue = MakeLabel(TargetCard, "—", UDim2.fromOffset(120, 135), UDim2.fromOffset(128, 15), Enum.Font.Gotham, 10, Color3.fromRGB(224, 230, 238), Enum.TextXAlignment.Right)
@@ -2650,6 +2661,31 @@ local SkipButton = MakeButton("Skip", "SKIP TARGET", 104, 92, Color3.fromRGB(25,
 local CameraButton = MakeButton("Camera", "VIEW  ON", 204, 82, Color3.fromRGB(24, 54, 72))
 local HopButton = MakeButton("Hop", "HOP SERVER", 294, 90, Color3.fromRGB(47, 39, 82))
 local ResetButton = MakeButton("Reset", "RESET", 392, 96, Color3.fromRGB(58, 38, 57))
+
+-- Compact screenshot layout: three actions only, with bounty stats and target info.
+StartButton.Visible = false
+CameraButton.Visible = false
+GravityButton.Visible = false
+CameraHint.Visible = false
+TargetLockLabel.Visible = false
+OptionRow.Visible = false
+KenRow.Visible = false
+Footer.Visible = false
+ErrorLabel.Visible = false
+ButtonRow.Position = UDim2.fromOffset(10, 240)
+ResetButton.Position = UDim2.fromOffset(0, 0)
+ResetButton.Size = UDim2.fromOffset(86, 32)
+ResetButton.Text = "↻  Reset"
+ResetButton.BackgroundColor3 = Color3.fromRGB(39, 47, 58)
+HopButton.Position = UDim2.fromOffset(302, 0)
+HopButton.Size = UDim2.fromOffset(112, 32)
+HopButton.Text = "⚒  Hop Server"
+HopButton.BackgroundColor3 = Color3.fromRGB(39, 47, 58)
+SkipButton.Position = UDim2.fromOffset(422, 0)
+SkipButton.Size = UDim2.fromOffset(111, 32)
+SkipButton.Text = "▶  Skip Target"
+SkipButton.BackgroundColor3 = Color3.fromRGB(238, 241, 245)
+SkipButton.TextColor3 = Color3.fromRGB(35, 43, 53)
 
 local OptionRow = New("Frame", Panel, {
     BackgroundTransparency = 1,
@@ -3196,8 +3232,9 @@ UpdateHUD = function()
     Stats.CurrentBounty = bounty
     if Stats.InitialBounty then Stats.Earned = bounty - Stats.InitialBounty end
     EarnedValue.Text = (Stats.Earned >= 0 and "+" or "") .. FormatNumber(Stats.Earned)
-    SessionMeta.Text = "Time " .. FormatTime(os.clock() - Stats.StartedAt) .. "   ·   Kills " .. tostring(Stats.Kills)
-    TotalValue.Text = "Total bounty  " .. (bounty > 0 and FormatNumber(bounty) or "—")
+    SessionTimeValue.Text = FormatTime(os.clock() - Stats.StartedAt)
+    SessionKillsValue.Text = tostring(Stats.Kills)
+    TotalValue.Text = bounty > 0 and FormatNumber(bounty) or "—"
 
     if CurrentTarget and CurrentTarget.Parent then
         local level = GetLevel(CurrentTarget)
@@ -3205,18 +3242,18 @@ UpdateHUD = function()
         local humanoid = GetHumanoid(CurrentTarget)
         TargetName.Text = CurrentTarget.Name
         TargetLevel.Text = "Lv. " .. tostring(level or "—") .. "  ·  " .. GetSeaName()
-        TargetDistance.Text = "DISTANCE  " .. (root and (math.floor(GetTargetDistance(CurrentTarget)) .. " studs") or "—")
-        TargetBounty.Text = "BOUNTY  " .. FormatNumber(GetBounty(CurrentTarget))
+        TargetDistanceValue.Text = root and (math.floor(GetTargetDistance(CurrentTarget)) .. " studs") or "—"
+        TargetBountyValue.Text = FormatNumber(GetBounty(CurrentTarget))
         local health = GetTargetHealth(CurrentTarget)
         TweenService:Create(TargetHealthFill, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(health, 1) }):Play()
-        TargetHealthText.Text = "HEALTH  " .. tostring(math.floor(health * 100)) .. "%"
+        TargetHealthValue.Text = tostring(math.floor(health * 100)) .. "%"
     else
         TargetName.Text = "Searching for a player…"
         TargetLevel.Text = "Lv. —  ·  " .. GetSeaName()
-        TargetDistance.Text = "DISTANCE  —"
-        TargetBounty.Text = "BOUNTY  —"
+        TargetDistanceValue.Text = "—"
+        TargetBountyValue.Text = "—"
         TargetHealthFill.Size = UDim2.fromScale(0, 1)
-        TargetHealthText.Text = "HEALTH  —"
+        TargetHealthValue.Text = "—"
     end
 
     CameraButton.Text = Settings.SpectateTarget and "VIEW  ON" or "VIEW  OFF"

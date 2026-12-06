@@ -525,6 +525,38 @@ do
         AimController.HookInstalled = true
     end)
 
+    -- Nidal-style silent-aim routing for selected skill keys.
+    -- Only Vector3 arguments on remote calls during the short skill activation
+    -- window are redirected; unrelated calls and non-vector arguments are kept.
+    pcall(function()
+        if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then return end
+        local oldNamecall
+        local wrapper = function(self, ...)
+            local method = getnamecallmethod()
+            if Alive() and (method == "FireServer" or method == "InvokeServer") and IsSkillAimActive() then
+                local part = AimController.TargetPart
+                local isRemote = false
+                pcall(function()
+                    isRemote = self:IsA("RemoteEvent") or self:IsA("RemoteFunction")
+                end)
+                if part and part.Parent and isRemote then
+                    local aimPosition = GetAimPosition(part, true)
+                    local args = table.pack(...)
+                    for index = 1, args.n do
+                        if typeof(args[index]) == "Vector3" then
+                            args[index] = aimPosition
+                        end
+                    end
+                    return oldNamecall(self, table.unpack(args, 1, args.n))
+                end
+            end
+            return oldNamecall(self, ...)
+        end
+        if type(newcclosure) == "function" then wrapper = newcclosure(wrapper) end
+        oldNamecall = hookmetamethod(game, "__namecall", wrapper)
+        AimController.NamecallHookInstalled = true
+    end)
+
     TrackConnection(RunService.RenderStepped:Connect(function()
         local enabled = Settings.AimM1 or Settings.AimSkills
         if not enabled then
@@ -2247,7 +2279,7 @@ end
 
 -- Nidal-style liquid interactions: soft spring-like scale, luminous hover rim
 -- and a restrained press bounce without changing any control dimensions.
-for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton, KenButton }) do
+for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton, KenButton, AimConfigButton }) do
     local scale = New("UIScale", button, { Scale = 1 })
     local stroke = button:FindFirstChildOfClass("UIStroke")
     local function animateScale(value, duration, style, direction)
@@ -2349,7 +2381,7 @@ TargetCardReset = function()
     TargetCardScale.Scale = 1
 end
 
-local function UpdateHUD()
+UpdateHUD = function()
     local bounty = GetBounty(LocalPlayer)
     if Stats.InitialBounty == nil and bounty > 0 then Stats.InitialBounty = bounty end
     Stats.CurrentBounty = bounty

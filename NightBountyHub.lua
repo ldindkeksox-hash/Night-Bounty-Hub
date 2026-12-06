@@ -3981,6 +3981,7 @@ end
 
 TrackConnection(StartButton.MouseButton1Click:Connect(function()
     Settings.AutoBounty = not Settings.AutoBounty
+    StartButton.Visible = not Settings.AutoBounty
     StartButton.Text = Settings.AutoBounty and "Ⅱ  PAUSE" or "▶  START"
     StartButton.BackgroundColor3 = Settings.AutoBounty and Color3.fromRGB(39, 63, 91) or Color3.fromRGB(48, 37, 83)
     if not Settings.AutoBounty then

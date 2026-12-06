@@ -4234,6 +4234,8 @@ do
 
     local function addSkillKeys(weaponTip, title, allowedKeys)
         local row = addRow(title, 40)
+        local titleLabel = row:FindFirstChildWhichIsA("TextLabel")
+        if titleLabel then titleLabel.Size = UDim2.fromOffset(150, 40) end
         local current = Settings.SkillKeys[weaponTip] or {}
         local x = 170
         for _, key in ipairs(allowedKeys) do
@@ -4285,7 +4287,7 @@ do
             addStepper("Lock Time", function() return Settings.TargetLockSeconds end,
                 function(value) Settings.TargetLockSeconds = value end, 60, 150, 1, "s")
             addCycle("Hold Weapon", function() return Settings.HoldWeapon end,
-                function(value) Settings.HoldWeapon = value; EnsureWeaponEquipped() end,
+                function(value) Settings.HoldWeapon = value end,
                 { "Melee", "Sword", "Blox Fruit", "Gun" })
             addCycle("Select Team", function() return Settings.SelectTeam end,
                 function(value) Settings.SelectTeam = value; ApplySelectedTeam() end,

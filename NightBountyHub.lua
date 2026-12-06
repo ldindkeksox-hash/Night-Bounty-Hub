@@ -81,6 +81,7 @@ local Settings = {
     Aim360 = true,
     AimMethod = "Closest Player",
     AimTargetPlayers = true,
+    AimTeamCheck = false,
     AimSkillKeys = { Z = true, X = true, C = true, V = true, F = true },
     AutoSoru = false,
     AutoFlee = true,
@@ -90,7 +91,7 @@ local Settings = {
     TargetSkipSeconds = 30,
     MaxTargetDistance = 30000,
     MaxLevelGap = 700,
-    ChaseSpeed = 300,
+    ChaseSpeed = 250,
     AttackRange = 450,
     M1Interval = 0.65,
     HoldWeapon = "Melee",
@@ -120,6 +121,7 @@ local PERSISTED_SETTING_KEYS = {
     "Aim360",
     "AimMethod",
     "AimTargetPlayers",
+    "AimTeamCheck",
     "AimSkillKeys",
     "AutoSoru",
     "AutoFlee",
@@ -151,7 +153,7 @@ local NumericSettingLimits = {
     TargetSkipSeconds = { 1, 300 },
     MaxTargetDistance = { 100, 100000 },
     MaxLevelGap = { 0, 10000 },
-    ChaseSpeed = { 80, 300 },
+    ChaseSpeed = { 80, 250 },
     AttackRange = { 25, 1000 },
     M1Interval = { 0.30, 2.50 },
     ServerMaxPlayers = { 1, 20 },
@@ -564,6 +566,35 @@ do
             or character:FindFirstChild("HumanoidRootPart")
     end
 
+    local AimAllyFrame = nil
+    local AimAllyFrameCheckedAt = 0
+    local function GetAimAllyFrame()
+        if AimAllyFrame and AimAllyFrame.Parent then return AimAllyFrame end
+        local now = os.clock()
+        if now - AimAllyFrameCheckedAt < 1 then return nil end
+        AimAllyFrameCheckedAt = now
+        local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+        local frame = playerGui and playerGui:FindFirstChild("Main")
+        frame = frame and frame:FindFirstChild("Allies")
+        frame = frame and frame:FindFirstChild("Container")
+        frame = frame and frame:FindFirstChild("Allies")
+        frame = frame and frame:FindFirstChild("ScrollingFrame")
+        frame = frame and frame:FindFirstChild("Frame")
+        AimAllyFrame = frame
+        return frame
+    end
+
+    local function IsAimEnemy(player)
+        if not player or player == LocalPlayer then return false end
+        local allies = GetAimAllyFrame()
+        if allies and allies:FindFirstChild(player.Name) then return false end
+        local myTeam, targetTeam = LocalPlayer.Team, player.Team
+        if myTeam and targetTeam and myTeam.Name == "Marines" and targetTeam.Name == "Marines" then
+            return false
+        end
+        return true
+    end
+
     local function FindAimTarget()
         if not Settings.AimTargetPlayers then
             AimController.TargetPlayer = nil
@@ -585,7 +616,7 @@ do
 
         if method == "Selected Player" then
             local player = CurrentTarget
-            if player and IsTargetValid(player) then
+            if player and IsTargetValid(player) and (not Settings.AimTeamCheck or IsAimEnemy(player)) then
                 local part = GetAimPart(player)
                 if IsAllowed(part) then
                     AimController.TargetPlayer = player
@@ -598,7 +629,8 @@ do
 
         local bestPart, bestPlayer, bestScore = nil, nil, math.huge
         for _, player in ipairs(Players:GetPlayers()) do
-            if player ~= LocalPlayer and IsTargetValid(player) then
+            if player ~= LocalPlayer and IsTargetValid(player)
+                and (not Settings.AimTeamCheck or IsAimEnemy(player)) then
                 local part = GetAimPart(player)
                 if IsAllowed(part) then
                     local score = (part.Position - myRoot.Position).Magnitude
@@ -1036,13 +1068,70 @@ local function EnsureFlight(root)
     return true
 end
 
+local SpeedBoostController = {
+    Humanoid = nil,
+    OriginalWalkSpeed = nil,
+    WalkSpeedConnection = nil,
+    LastJumpAt = 0,
+    Stopping = false,
+}
+
+local function StopSpeedBoost()
+    local controller = SpeedBoostController
+    local humanoid = controller.Humanoid
+    controller.Stopping = true
+    if controller.WalkSpeedConnection then
+        controller.WalkSpeedConnection:Disconnect()
+        controller.WalkSpeedConnection = nil
+    end
+    if humanoid and humanoid.Parent and controller.OriginalWalkSpeed then
+        pcall(function() humanoid.WalkSpeed = controller.OriginalWalkSpeed end)
+    end
+    controller.Humanoid = nil
+    controller.OriginalWalkSpeed = nil
+    controller.LastJumpAt = 0
+    controller.Stopping = false
+end
+
+local function EnsureNidalSpeedBoost(humanoid)
+    if not humanoid or not humanoid.Parent or humanoid.Health <= 0 then return false end
+    local controller = SpeedBoostController
+    if controller.Humanoid ~= humanoid then
+        StopSpeedBoost()
+        controller.Humanoid = humanoid
+        controller.OriginalWalkSpeed = humanoid.WalkSpeed
+        controller.LastJumpAt = os.clock()
+        controller.WalkSpeedConnection = humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+            if Alive() and not controller.Stopping
+                and controller.Humanoid == humanoid
+                and Settings.AutoBounty and humanoid.Health > 0 then
+                local wantedSpeed = math.clamp(Settings.ChaseSpeed, 1, 250)
+                if humanoid.WalkSpeed ~= wantedSpeed then
+                    humanoid.WalkSpeed = wantedSpeed
+                end
+            end
+        end)
+    end
+    local wantedSpeed = math.clamp(Settings.ChaseSpeed, 1, 250)
+    if humanoid.WalkSpeed ~= wantedSpeed then
+        humanoid.WalkSpeed = wantedSpeed
+    end
+    return true
+end
+
 local function StopMovement()
+    StopSpeedBoost()
     local velocity = Runtime.Flight.Velocity
     if velocity then velocity.VectorVelocity = Vector3.zero end
     ClearFlight()
     RestoreCollision()
     local humanoid = GetHumanoid(LocalPlayer)
-    if humanoid then pcall(function() humanoid.AutoRotate = true end) end
+    if humanoid then
+        pcall(function()
+            humanoid.AutoRotate = true
+            humanoid:Move(Vector3.zero, false)
+        end)
+    end
 end
 
 local function FindGravityFruitTool()
@@ -1492,37 +1581,24 @@ local function UpdateChase()
         return
     end
 
-    if GravityTeleportBusy then return end
-    if StartGravityRushIfNeeded() then return end
-
-    ApplyNoclip(GetCharacter(LocalPlayer))
-    if not EnsureFlight(myRoot) then return end
-
-    local offsetDirection = myRoot.Position - targetRoot.Position
-    offsetDirection = Vector3.new(offsetDirection.X, 0, offsetDirection.Z)
-    if offsetDirection.Magnitude < 0.1 then offsetDirection = Vector3.new(1, 0, 0) end
-    local offset = offsetDirection.Unit * 7
-    local predicted = targetRoot.Position + targetRoot.AssemblyLinearVelocity * 0.16
-    local destination = predicted + offset + Vector3.new(0, 7, 0)
-    local delta = destination - myRoot.Position
-    local distance = delta.Magnitude
-
-    local velocity = Runtime.Flight.Velocity
-    if velocity then
-        if distance > 8 then
-            -- Accelerate hard over long gaps, then soften the approach near the target.
-            local speed = math.clamp(80 + distance * 0.42, 80, Settings.ChaseSpeed)
-            velocity.VectorVelocity = delta.Unit * speed
-        else
-            velocity.VectorVelocity = Vector3.zero
-        end
+    if GravityTeleportBusy then
+        StopSpeedBoost()
+        return
+    end
+    if StartGravityRushIfNeeded() then
+        StopSpeedBoost()
+        return
     end
 
-    myHumanoid.AutoRotate = false
-    if (targetRoot.Position - myRoot.Position).Magnitude > 0.2 then
-        local lookAt = Vector3.new(targetRoot.Position.X, myRoot.Position.Y, targetRoot.Position.Z)
-        myRoot.CFrame = CFrame.lookAt(myRoot.Position, lookAt)
+    -- The regular chase no longer uses LinearVelocity, anti-gravity, noclip or
+    -- CFrame steering. It uses Nidal Hub's WalkSpeed boost and normal humanoid physics.
+    if Runtime.Flight.Velocity then
+        Runtime.Flight.Velocity.VectorVelocity = Vector3.zero
     end
+    ClearFlight()
+    RestoreCollision()
+    if not EnsureNidalSpeedBoost(myHumanoid) then return end
+    myHumanoid.AutoRotate = true
 
     TryEnablePVP()
     TryEnableHaki()
@@ -1548,13 +1624,21 @@ local function IsBountyAtRisk()
 end
 
 local function TryAutoFlee()
-    if not Settings.AutoFlee or not Settings.AutoBounty then return false end
+    if not Settings.AutoFlee or not Settings.AutoBounty then
+        Runtime.Fleeing = false
+        return false
+    end
     local humanoid = GetHumanoid(LocalPlayer)
     local root = GetRoot(LocalPlayer)
     if not humanoid or not root or humanoid.Health <= 0 then return false end
     local percent = (humanoid.Health / math.max(humanoid.MaxHealth, 1)) * 100
-    if percent > Settings.FleeHP then return false end
+    if percent > Settings.FleeHP then
+        Runtime.Fleeing = false
+        return false
+    end
 
+    Runtime.Fleeing = true
+    StopSpeedBoost()
     ApplyNoclip(GetCharacter(LocalPlayer))
     if EnsureFlight(root) then
         Runtime.Flight.Velocity.VectorVelocity = Vector3.new(0, 180, 0)
@@ -2162,6 +2246,19 @@ local AimConfigPage = New("Frame", Panel, {
     Visible = false,
     ZIndex = 30,
 })
+local AimConfigContent = New("ScrollingFrame", AimConfigPage, {
+    Name = "AimConfigContent",
+    Position = UDim2.fromOffset(0, 27),
+    Size = UDim2.new(1, 0, 1, -27),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    CanvasSize = UDim2.fromOffset(488, 288),
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = Color3.fromRGB(151, 105, 255),
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    Active = true,
+    ZIndex = 30,
+})
 local AimConfigTitle = MakeLabel(AimConfigPage, "AIMBOT SETTINGS", UDim2.fromOffset(8, 0), UDim2.fromOffset(260, 24),
     Enum.Font.GothamBold, 13, Color3.fromRGB(241, 238, 255))
 AimConfigTitle.ZIndex = 31
@@ -2187,7 +2284,7 @@ New("UIGradient", AimConfigBackStroke, {
 })
 
 local function MakeAimSettingRow(title, description, y, height)
-    local row = New("Frame", AimConfigPage, {
+    local row = New("Frame", AimConfigContent, {
         Position = UDim2.fromOffset(0, y),
         Size = UDim2.fromOffset(488, height),
         BackgroundColor3 = Color3.fromRGB(13, 20, 38),
@@ -2270,12 +2367,12 @@ local function MakeAimSwitch(row, y, settingName)
     return render
 end
 
-local M1AimRow = MakeAimSettingRow("M1 R Aimbot", nil, 29, 29)
+local M1AimRow = MakeAimSettingRow("M1 R Aimbot", nil, 2, 29)
 local M1AimRefresh = MakeAimSwitch(M1AimRow, 0, "AimM1")
-local SkillAimRow = MakeAimSettingRow("Skill Aimbot", nil, 62, 29)
+local SkillAimRow = MakeAimSettingRow("Skill Aimbot", nil, 35, 29)
 local SkillAimRefresh = MakeAimSwitch(SkillAimRow, 0, "AimSkills")
 
-local SkillsRow = MakeAimSettingRow("Aimbot Skills", nil, 95, 34)
+local SkillsRow = MakeAimSettingRow("Aimbot Skills", nil, 68, 34)
 local SkillSummaryButton = New("TextButton", SkillsRow, {
     Position = UDim2.new(1, -260, 0.5, -12),
     Size = UDim2.fromOffset(247, 24),
@@ -2295,9 +2392,9 @@ New("UIGradient", SkillSummaryStroke, {
     Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
 })
 
-local SkillPopup = New("Frame", AimConfigPage, {
+local SkillPopup = New("Frame", AimConfigContent, {
     Name = "SkillPopup",
-    Position = UDim2.fromOffset(205, 127),
+    Position = UDim2.fromOffset(205, 100),
     Size = UDim2.fromOffset(278, 36),
     BackgroundColor3 = Color3.fromRGB(10, 14, 29),
     BorderSizePixel = 0,
@@ -2334,7 +2431,7 @@ for index, skillKey in ipairs(SkillKeysInOrder) do
     end))
 end
 
-local MethodRow = MakeAimSettingRow("Silent Aim Method", nil, 134, 34)
+local MethodRow = MakeAimSettingRow("Silent Aim Method", nil, 107, 34)
 local MethodButton = New("TextButton", MethodRow, {
     Position = UDim2.new(1, -260, 0.5, -12),
     Size = UDim2.fromOffset(247, 24),
@@ -2354,9 +2451,9 @@ New("UIGradient", MethodButtonStroke, {
     Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
 })
 
-local MethodPopup = New("Frame", AimConfigPage, {
+local MethodPopup = New("Frame", AimConfigContent, {
     Name = "MethodPopup",
-    Position = UDim2.fromOffset(205, 169),
+    Position = UDim2.fromOffset(205, 142),
     Size = UDim2.fromOffset(278, 91),
     BackgroundColor3 = Color3.fromRGB(10, 14, 29),
     BorderSizePixel = 0,
@@ -2396,13 +2493,16 @@ for index, methodName in ipairs(MethodValues) do
 end
 
 local Aim360Row = MakeAimSettingRow("360° Aim",
-    "On: Nearest/Selected can lock off-screen targets. Off: on-screen only", 173, 31)
+    "On: Nearest/Selected can lock off-screen targets. Off: on-screen only", 146, 31)
 local Aim360Refresh = MakeAimSwitch(Aim360Row, 0, "Aim360")
 local AimPredictionRow = MakeAimSettingRow("Aim Prediction",
-    "Leads moving targets based on speed, distance and ping (skills only)", 208, 39)
+    "Leads moving targets based on speed, distance and ping (skills only)", 181, 39)
 local AimPredictionRefresh = MakeAimSwitch(AimPredictionRow, 0, "AimPrediction")
-local AimTargetPlayersRow = MakeAimSettingRow("Target Players", nil, 251, 29)
+local AimTargetPlayersRow = MakeAimSettingRow("Target Players", nil, 224, 29)
 local AimTargetPlayersRefresh = MakeAimSwitch(AimTargetPlayersRow, 0, "AimTargetPlayers")
+local AimTeamCheckRow = MakeAimSettingRow("Team Check", "Skip players in the Allies list and same Marines team", 257, 29)
+local AimTeamCheckRefresh = MakeAimSwitch(AimTeamCheckRow, 0, "AimTeamCheck")
+AimConfigContent.CanvasSize = UDim2.fromOffset(488, 288)
 
 RefreshAimConfig = function()
     M1AimRefresh()
@@ -2410,6 +2510,7 @@ RefreshAimConfig = function()
     Aim360Refresh()
     AimPredictionRefresh()
     AimTargetPlayersRefresh()
+    AimTeamCheckRefresh()
 
     local selectedKeys = {}
     for _, skillKey in ipairs(SkillKeysInOrder) do
@@ -2439,6 +2540,7 @@ local function SetAimConfigVisible(visible)
     StatusPill.Visible = not visible
     Version.Text = visible and "AIMBOT MENU" or "LIQUID GLASS"
     if visible then
+        AimConfigContent.CanvasPosition = Vector2.zero
         SkillPopup.Visible = false
         MethodPopup.Visible = false
         RefreshAimConfig()
@@ -2794,6 +2896,62 @@ if commE then
         end
     end))
 end
+
+
+TrackConnection(RunService.Heartbeat:Connect(function()
+    if not Alive() then return end
+
+    local target = CurrentTarget
+    local humanoid = GetHumanoid(LocalPlayer)
+    local root = GetRoot(LocalPlayer)
+
+    if not Settings.AutoBounty or not target or Runtime.Fleeing or GravityTeleportBusy then
+        if SpeedBoostController.Humanoid then
+            if humanoid then pcall(function() humanoid:Move(Vector3.zero, false) end) end
+            StopSpeedBoost()
+        end
+        return
+    end
+
+    local targetRoot = GetRoot(target)
+    if not humanoid or not root or humanoid.Health <= 0 or not targetRoot then
+        if humanoid then pcall(function() humanoid:Move(Vector3.zero, false) end) end
+        return
+    end
+
+    if not EnsureNidalSpeedBoost(humanoid) then return end
+    humanoid.AutoRotate = true
+
+    local away = root.Position - targetRoot.Position
+    away = Vector3.new(away.X, 0, away.Z)
+    if away.Magnitude < 0.1 then away = Vector3.new(1, 0, 0) end
+
+    local predicted = targetRoot.Position + targetRoot.AssemblyLinearVelocity * 0.12
+    local destination = predicted + away.Unit * 7
+    local delta = destination - root.Position
+    local horizontal = Vector3.new(delta.X, 0, delta.Z)
+    local horizontalDistance = horizontal.Magnitude
+
+    if horizontalDistance > 8 then
+        humanoid:Move(horizontal.Unit, false)
+    else
+        humanoid:Move(Vector3.zero, false)
+    end
+
+    -- Nidal's boost is most effective when moving forward while jumping.
+    -- Re-trigger jump only after landing; no teleport or forced CFrame changes.
+    if horizontalDistance > 18
+        and humanoid.FloorMaterial ~= Enum.Material.Air
+        and os.clock() - SpeedBoostController.LastJumpAt >= 0.82 then
+        SpeedBoostController.LastJumpAt = os.clock()
+        humanoid.Jump = true
+        task.delay(0.12, function()
+            if humanoid and humanoid.Parent then
+                humanoid.Jump = false
+            end
+        end)
+    end
+end))
 
 TrackThread(task.spawn(function()
     while Alive() do

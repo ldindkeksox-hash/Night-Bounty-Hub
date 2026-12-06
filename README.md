@@ -4,7 +4,9 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 
 ## Included
 
-- Compact animated dark HUD with session bounty, elapsed time, kills and current target details.
+- Compact Nidal-inspired Liquid Glass HUD with a deep navy glass surface, violet/cyan accents, 22 px panel radius, luminous gradient outlines, and spring-like hover/press feedback.
+- The window remains exactly 520 × 356 px; the existing cards, button rows, positions and control dimensions are retained while the visual skin and micro-animations are updated.
+- Session bounty, elapsed time, kills and current target details remain on the same compact dashboard.
 - Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently flies toward them.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
 - `VIEW ON/OFF` button to toggle spectating without disabling target selection or chase.

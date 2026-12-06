@@ -190,6 +190,7 @@ local PERSISTED_SETTING_KEYS = {
     "AttackRange",
     "M1Interval",
     "HoldWeapon",
+    "SelectTeam",
     "AutoEquip",
     "ServerRegion",
     "ServerMaxPlayers",
@@ -438,8 +439,12 @@ if InjectedConfig then
     if InjectedConfig.AutoBounty ~= nil then
         Settings.AutoBounty = InjectedConfig.AutoBounty == true
     end
-    Settings.FastAttack = InjectedConfig.FastAttack == true
-    Settings.FruitM1 = InjectedConfig.FruitM1 == true
+    if type(InjectedConfig.FastAttack) == "boolean" then
+        Settings.FastAttack = InjectedConfig.FastAttack
+    end
+    if type(InjectedConfig.FruitM1) == "boolean" then
+        Settings.FruitM1 = InjectedConfig.FruitM1
+    end
     -- Keep automatic punches disabled unless specifically enabled by a
     -- compatible setting. The separate FruitM1 toggle controls fruit clicks.
     Settings.AutoAttack = Settings.FastAttack or Settings.FruitM1
@@ -487,6 +492,9 @@ if InjectedConfig then
         Settings.ServerMinPlayers = math.clamp(tonumber(minPlayers) or 1, 1, 20)
         Settings.ServerMaxPlayers = math.clamp(tonumber(maxPlayers) or 12, Settings.ServerMinPlayers, 20)
     end
+
+    -- Persist the imported preset into the Nidal settings file when AutoSaveConfig is enabled.
+    ConfigDirty = true
 end
 
 Settings.M1Interval = 1.2
@@ -4382,6 +4390,8 @@ do
             addToggle("Auto Flee", function() return Settings.AutoFlee end, function(value) Settings.AutoFlee = value end)
             addStepper("Flee HP threshold", function() return Settings.FleeHP end,
                 function(value) Settings.FleeHP = value end, 1, 100, 1, "%")
+            addStepper("Flee recovery HP", function() return Settings.GravityFleeRecoverHP end,
+                function(value) Settings.GravityFleeRecoverHP = value end, 1, 100, 1, "%")
 
         elseif category == "Skills" then
             addSection("Skill keys · click keys to enable / disable")

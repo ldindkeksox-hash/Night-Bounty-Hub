@@ -503,11 +503,8 @@ if not hadSavedConfig then
     ConfigDirty = true
 end
 
-local function if not InjectedConfig or InjectedConfig.AutoSaveConfig ~= false then
-    if Settings.AutoSaveConfig then
-    StartSettingsAutoSave()
-end
-end
+local function StartSettingsAutoSave()
+    if not Settings.AutoSaveConfig then return end
     TrackThread(task.spawn(function()
         while Alive() do
             task.wait(0.75)
@@ -526,7 +523,9 @@ end
     end))
 end
 
-StartSettingsAutoSave()
+if Settings.AutoSaveConfig then
+    StartSettingsAutoSave()
+end
 
 local Stats = {
     StartedAt = os.clock(),

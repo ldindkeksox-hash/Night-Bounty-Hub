@@ -500,7 +500,11 @@ do
         local mouse = LocalPlayer:GetMouse()
         local oldIndex
         local wrapper = function(self, key)
-            if Alive() and self == mouse then
+            local executorCall = false
+            if type(checkcaller) == "function" then
+                pcall(function() executorCall = checkcaller() end)
+            end
+            if Alive() and self == mouse and not executorCall then
                 local part = AimController.TargetPart
                 local skillActive = IsSkillAimActive()
                 local m1Active = Settings.AimM1
@@ -514,9 +518,14 @@ do
                     local camera = Workspace.CurrentCamera
                     if key == "Hit" then return CFrame.new(position) end
                     if key == "Target" then return part end
-                    if key == "UnitRay" and camera then
-                        local direction = position - camera.CFrame.Position
-                        if direction.Magnitude > 0 then return Ray.new(camera.CFrame.Position, direction.Unit) end
+                    if camera then
+                        local cameraPosition = camera.CFrame.Position
+                        local direction = position - cameraPosition
+                        if key == "Origin" then return cameraPosition end
+                        if key == "Direction" and direction.Magnitude > 0 then return direction.Unit end
+                        if key == "UnitRay" and direction.Magnitude > 0 then
+                            return Ray.new(cameraPosition, direction.Unit)
+                        end
                     end
                 end
             end
@@ -541,6 +550,10 @@ do
         if os.clock() - AimController.LastScanAt >= 0.06 then
             AimController.LastScanAt = os.clock()
             AimController.TargetPart = FindAimTarget()
+        end
+        -- Keep a rolling movement sample ready before a skill is pressed.
+        if Settings.AimPrediction and AimController.TargetPart and AimController.TargetPart.Parent then
+            GetPredictedAimPosition(AimController.TargetPart)
         end
         -- Silent aim never rotates the camera or draws a cursor-following ring.
     end))
@@ -2024,6 +2037,12 @@ local function MakeAimSwitch(row, y, settingName)
 
     TrackConnection(track.Activated:Connect(function()
         Settings[settingName] = not Settings[settingName]
+        if settingName == "AimSkills" and not Settings.AimSkills then
+            AimController.SkillActiveUntil = 0
+            table.clear(AimController.HeldSkillKeys)
+        elseif settingName == "AimM1" and not Settings.AimM1 then
+            AimController.M1ActiveUntil = 0
+        end
         render()
         if UpdateHUD then UpdateHUD() end
     end))
@@ -2196,7 +2215,7 @@ local function SetAimConfigVisible(visible)
         object.Visible = not visible
     end
     StatusPill.Visible = not visible
-    Version.Text = visible and "AIM CONFIG" or "LIQUID GLASS"
+    Version.Text = visible and "AIMBOT MENU" or "LIQUID GLASS"
     if visible then
         SkillPopup.Visible = false
         MethodPopup.Visible = false

@@ -135,6 +135,59 @@ local Settings = {
     AutoSaveConfig = true,
 }
 
+-- Import the supplied RJRHub getgenv().Config keys without changing this menu's UI.
+do
+    local external = ENV.Config
+    if type(external) == "table" then
+        local direct = {
+            "AutoBounty", "AutoHaki", "AutoKen", "AutoSoru", "AutoV3",
+            "AutoLoadConfig", "AutoSaveConfig", "Dragonstorm", "ESP",
+            "ESP_FontSize", "ESP_ShowDistance", "ESP_ShowHealth", "ESP_ShowLevel",
+            "ESP_ShowName", "ESP_ShowPVP", "FPSBoost", "FastAttack", "FruitM1",
+            "GravityTP", "HoldWeapon", "HopBountyRange", "HopPlayerRange",
+            "MaxStaySeconds", "SelectTeam", "ServerRegion", "VoidFruitM1",
+        }
+        for _, key in ipairs(direct) do
+            if external[key] ~= nil and type(external[key]) == type(Settings[key]) then
+                Settings[key] = external[key]
+            end
+        end
+        if type(external.AutoEnablePVP) == "boolean" then Settings.AutoPVP = external.AutoEnablePVP end
+        if type(external.AutoFlee) == "boolean" then Settings.AutoFlee = external.AutoFlee end
+        if type(external.AutoFleeHP) == "number" then Settings.FleeHP = math.clamp(external.AutoFleeHP, 1, 100) end
+        if type(external.GravityFleeRecoverHP) == "number" then
+            Settings.GravityFleeRecoverHP = math.clamp(external.GravityFleeRecoverHP, 1, 100)
+        end
+        if type(external.LockTime) == "number" then
+            Settings.TargetLockSeconds = math.clamp(external.LockTime, 30, 600)
+        end
+        if type(external.WaterWalk) == "boolean" then Settings.WalkOnWater = external.WaterWalk end
+        if type(external.MeleeSkills) == "table" then Settings.SkillKeys.Melee = table.clone(external.MeleeSkills) end
+        if type(external.SwordSkills) == "table" then Settings.SkillKeys.Sword = table.clone(external.SwordSkills) end
+        if type(external.FruitSkills) == "table" then Settings.SkillKeys["Blox Fruit"] = table.clone(external.FruitSkills) end
+        if type(external.GunSkills) == "table" then Settings.SkillKeys.Gun = table.clone(external.GunSkills) end
+        if type(external.Hold) == "table" then
+            for weapon, holds in pairs(external.Hold) do
+                local target = Settings.Hold[weapon]
+                if type(holds) == "table" and type(target) == "table" then
+                    for key, value in pairs(holds) do
+                        if target[key] ~= nil and type(value) == "number" then
+                            target[key] = math.clamp(value, 0.1, 1)
+                        end
+                    end
+                end
+            end
+        end
+        if type(external.V4Only) == "table" then
+            for weapon, value in pairs(external.V4Only) do
+                if Settings.V4Only[weapon] ~= nil and type(value) == "boolean" then
+                    Settings.V4Only[weapon] = value
+                end
+            end
+        end
+    end
+end
+
 -- Persistent settings, following Nidal Hub's JSON-file + autosave pattern.
 -- AutoBounty itself is deliberately transient: the script always launches paused.
 local CONFIG_FILE = "NidalBountyHub.json"
@@ -1436,6 +1489,9 @@ end
     TraversalAssist.ApplyHighJump = ApplyHighJumpAssist
 end
 
+local FlightSpeed = 350
+local FlightDescentAccelTime = 1.2
+
 local function ClearFlight()
     for _, key in ipairs({ "Velocity", "Force", "Attachment" }) do
         local object = Runtime.Flight[key]
@@ -1443,40 +1499,44 @@ local function ClearFlight()
         Runtime.Flight[key] = nil
     end
     Runtime.Flight.Root = nil
+    Runtime.Flight.DescentTime = 0
+    Runtime.Flight.DescentLastY = nil
+    Runtime.Flight.DescentLastClock = nil
+    Runtime.Flight.DescentHRP = nil
 end
 
-local function EnsureFlight(root)
-    if Runtime.Flight.Root == root and Runtime.Flight.Velocity and Runtime.Flight.Velocity.Parent == root then
+local function SetupFlightComponents(root)
+    if Runtime.Flight.Velocity and Runtime.Flight.Velocity.Parent == root
+        and Runtime.Flight.Attachment and Runtime.Flight.Attachment.Parent == root then
         return true
     end
+
     ClearFlight()
     if not root or not root.Parent then return false end
 
     local attachment = Instance.new("Attachment")
-    attachment.Name = "NightBounty_Attachment"
+    attachment.Name = "AutoBounty_FlightAttachment"
     attachment.Parent = root
 
     local velocity = Instance.new("LinearVelocity")
-    velocity.Name = "NightBounty_Velocity"
-    velocity.Attachment0 = attachment
-    velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-    velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+    velocity.Name = "AutoBounty_FlightVelocity"
     velocity.MaxForce = math.huge
+    velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
     velocity.VectorVelocity = Vector3.zero
+    velocity.Attachment0 = attachment
     velocity.Parent = root
 
     local totalMass = 0
-    local character = root.Parent
-    for _, part in ipairs(character:GetDescendants()) do
+    for _, part in ipairs(root.Parent:GetDescendants()) do
         if part:IsA("BasePart") and not part.Massless then
             totalMass += part:GetMass()
         end
     end
 
     local force = Instance.new("VectorForce")
-    force.Name = "NightBounty_AntiGravity"
-    force.Attachment0 = attachment
+    force.Name = "AutoBounty_AntiGravity"
     force.ApplyAtCenterOfMass = true
+    force.Attachment0 = attachment
     force.Force = Vector3.new(0, totalMass * Workspace.Gravity, 0)
     force.Parent = root
 
@@ -1485,6 +1545,65 @@ local function EnsureFlight(root)
     Runtime.Flight.Velocity = velocity
     Runtime.Flight.Force = force
     return true
+end
+
+local function ResetFlightDescent()
+    Runtime.Flight.DescentTime = 0
+    Runtime.Flight.DescentLastY = nil
+    Runtime.Flight.DescentLastClock = nil
+end
+
+local function GetFlightDescentMultiplier(root, descending)
+    local now = os.clock()
+    if Runtime.Flight.DescentHRP ~= root then
+        Runtime.Flight.DescentHRP = root
+        ResetFlightDescent()
+        return 1
+    end
+
+    local lastY = Runtime.Flight.DescentLastY
+    local lastClock = Runtime.Flight.DescentLastClock
+    Runtime.Flight.DescentLastY = root.Position.Y
+    Runtime.Flight.DescentLastClock = now
+    if not lastY or not lastClock then return 1 end
+
+    local dt = now - lastClock
+    if dt <= 0 then return 1 end
+    local dropRate = (lastY - root.Position.Y) / dt
+    if descending and dropRate >= 5 then
+        Runtime.Flight.DescentTime = math.min(
+            (Runtime.Flight.DescentTime or 0) + dt,
+            FlightDescentAccelTime
+        )
+    else
+        Runtime.Flight.DescentTime = 0
+    end
+
+    local progress = (Runtime.Flight.DescentTime or 0) / FlightDescentAccelTime
+    return 1 + progress * progress
+end
+
+local function FlyMoveTo(position)
+    if not position then return end
+    local character = LocalPlayer.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not root or not SetupFlightComponents(root) then return end
+
+    local direction = position - root.Position
+    if direction.Magnitude > 0.1 then
+        local multiplier = GetFlightDescentMultiplier(root, direction.Y < 0)
+        Runtime.Flight.Velocity.VectorVelocity = direction.Unit * FlightSpeed * multiplier
+    else
+        Runtime.Flight.Velocity.VectorVelocity = Vector3.zero
+        ResetFlightDescent()
+    end
+end
+
+local function FlyStop()
+    ResetFlightDescent()
+    if Runtime.Flight.Velocity then
+        Runtime.Flight.Velocity.VectorVelocity = Vector3.zero
+    end
 end
 
 local SpeedBoostController = {
@@ -2793,6 +2912,7 @@ local function TryAutoFlee()
     if Runtime.Fleeing then
         if percent >= recoverAt then
             Runtime.Fleeing = false
+            FlyStop()
             ClearFlight()
             RestoreCollision()
             LastStatus = "CHASING"
@@ -2805,9 +2925,7 @@ local function TryAutoFlee()
     Runtime.Fleeing = true
     StopSpeedBoost()
     ApplyNoclip(GetCharacter(LocalPlayer))
-    if EnsureFlight(root) then
-        Runtime.Flight.Velocity.VectorVelocity = Vector3.new(0, 180, 0)
-    end
+    FlyMoveTo(root.Position + Vector3.new(0, 100, 0))
     LastStatus = "FLEEING"
     return true
 end
@@ -4416,6 +4534,7 @@ do
         else
             ClearTarget(false)
             Runtime.Fleeing = false
+            FlyStop()
             ClearFlight()
             RestoreCollision()
             TraversalAssist.Stop()

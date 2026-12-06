@@ -2900,7 +2900,9 @@ if commE then
 end
 
 
-TrackConnection(RunService.Heartbeat:Connect(function()
+-- Apply chase input immediately before the physics step. The default PlayerModule
+-- writes Humanoid:Move during its render step; Heartbeat was too late/overwritten.
+TrackConnection(RunService.PreSimulation:Connect(function()
     if not Alive() then return end
 
     local target = CurrentTarget

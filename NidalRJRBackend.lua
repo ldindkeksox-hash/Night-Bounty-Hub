@@ -198,98 +198,100 @@ local InjectedConfig = (function()
     return cfg
 end)()
 
--- Nidal UI adapter: preserve RJR's real engine and setting callbacks without
+-- Nidal UI adapter: preserve RJR's real engine and callbacks without
 -- creating a second WindUI window.
 local UI = {}
-local Actions = {}
-local TabIndex = 0
+local AdapterState = { Actions = {}, TabIndex = 0 }
+local Window, WindUI, Tabs
 
-local function NewVirtualWidget(config, kind, tabName)
-    config = type(config) == "table" and config or {}
-    local value = config.Value
-    if type(value) == "table" and value.Default ~= nil and value.Min ~= nil then
-        value = value.Default
-    end
+do
+    local function NewVirtualWidget(config, kind, tabName)
+        config = type(config) == "table" and config or {}
+        local value = config.Value
+        if type(value) == "table" and value.Default ~= nil and value.Min ~= nil then
+            value = value.Default
+        end
 
-    local widget = {
-        Value = value,
-        Config = config,
-        Kind = kind,
-        TabName = tabName,
-        Callback = config.Callback,
-    }
+        local widget = {
+            Value = value,
+            Config = config,
+            Kind = kind,
+            TabName = tabName,
+            Callback = config.Callback,
+        }
 
-    function widget:Set(nextValue)
-        self.Value = nextValue
-        return true
-    end
-    function widget:Select(nextValue)
-        self.Value = nextValue
-        return true
-    end
-    function widget:Invoke(nextValue)
-        if self.Kind == "Button" then
-            if type(self.Callback) == "function" then return self.Callback() end
+        function widget:Set(nextValue)
+            self.Value = nextValue
             return true
         end
-        self.Value = nextValue
-        if type(self.Callback) == "function" then
-            return self.Callback(nextValue)
+        function widget:Select(nextValue)
+            self.Value = nextValue
+            return true
         end
-        return true
-    end
-    function widget:GetValue()
-        return self.Value
-    end
-
-    if kind == "Button" and type(config.Title) == "string" then
-        Actions[config.Title] = widget
-    end
-    return widget
-end
-
-local function NewVirtualTab(name)
-    local tab = { Name = name, Index = TabIndex }
-    local function add(kind, config)
-        return NewVirtualWidget(config, kind, name)
-    end
-    function tab:Section(config) return { Config = config or {}, TabName = name } end
-    function tab:Toggle(config) return add("Toggle", config) end
-    function tab:Slider(config) return add("Slider", config) end
-    function tab:Dropdown(config) return add("Dropdown", config) end
-    function tab:Button(config) return add("Button", config) end
-    function tab:Paragraph(config)
-        local paragraph = { Config = config or {}, UIElements = { Thumbnail = nil } }
-        for _, buttonConfig in ipairs((config and config.Buttons) or {}) do
-            NewVirtualWidget(buttonConfig, "Button", name)
+        function widget:Invoke(nextValue)
+            if self.Kind == "Button" then
+                if type(self.Callback) == "function" then return self.Callback() end
+                return true
+            end
+            self.Value = nextValue
+            if type(self.Callback) == "function" then
+                return self.Callback(nextValue)
+            end
+            return true
         end
-        return paragraph
+        function widget:GetValue()
+            return self.Value
+        end
+
+        if kind == "Button" and type(config.Title) == "string" then
+            AdapterState.Actions[config.Title] = widget
+        end
+        return widget
     end
-    return tab
-end
 
-local Window = {}
-function Window:Tab(config)
-    TabIndex += 1
-    return NewVirtualTab((config and config.Title) or ("Tab " .. tostring(TabIndex)))
-end
-function Window:SelectTab() end
+    local function NewVirtualTab(name)
+        local tab = { Name = name, Index = AdapterState.TabIndex }
+        local function add(kind, config)
+            return NewVirtualWidget(config, kind, name)
+        end
+        function tab:Section(config) return { Config = config or {}, TabName = name } end
+        function tab:Toggle(config) return add("Toggle", config) end
+        function tab:Slider(config) return add("Slider", config) end
+        function tab:Dropdown(config) return add("Dropdown", config) end
+        function tab:Button(config) return add("Button", config) end
+        function tab:Paragraph(config)
+            local paragraph = { Config = config or {}, UIElements = { Thumbnail = nil } }
+            for _, buttonConfig in ipairs((config and config.Buttons) or {}) do
+                NewVirtualWidget(buttonConfig, "Button", name)
+            end
+            return paragraph
+        end
+        return tab
+    end
 
-local WindUI = {}
-function WindUI:CreateWindow()
-    return Window
-end
-function WindUI:Notify() end
+    Window = {}
+    function Window:Tab(config)
+        AdapterState.TabIndex += 1
+        return NewVirtualTab((config and config.Title) or ("Tab " .. tostring(AdapterState.TabIndex)))
+    end
+    function Window:SelectTab() end
 
-local Tabs = {
-    Discord = Window:Tab({ Title = "Discord" }),
-    Bounty = Window:Tab({ Title = "Bounty" }),
-    Skills = Window:Tab({ Title = "Skills" }),
-    Attacks = Window:Tab({ Title = "Attacks" }),
-    ESP = Window:Tab({ Title = "ESP" }),
-    Server = Window:Tab({ Title = "Server" }),
-    Settings = Window:Tab({ Title = "Settings" })
-}
+    WindUI = {}
+    function WindUI:CreateWindow()
+        return Window
+    end
+    function WindUI:Notify() end
+
+    Tabs = {
+        Discord = Window:Tab({ Title = "Discord" }),
+        Bounty = Window:Tab({ Title = "Bounty" }),
+        Skills = Window:Tab({ Title = "Skills" }),
+        Attacks = Window:Tab({ Title = "Attacks" }),
+        ESP = Window:Tab({ Title = "ESP" }),
+        Server = Window:Tab({ Title = "Server" }),
+        Settings = Window:Tab({ Title = "Settings" })
+    }
+end
 
 local AutoSaveStatus = { Tabs = 0, Wrapped = 0, Buttons = 0, Failed = {} }
 
@@ -4505,7 +4507,7 @@ end
 local BackendAPI = {
     Settings = Settings,
     Controls = UI,
-    Actions = Actions,
+    Actions = AdapterState.Actions,
     Ready = true,
 }
 
@@ -4522,7 +4524,7 @@ function BackendAPI:SetControl(id, value)
 end
 
 function BackendAPI:InvokeAction(title)
-    local widget = Actions[title]
+    local widget = AdapterState.Actions[title]
     if not widget or type(widget.Invoke) ~= "function" then
         return false, "Unknown RJR action: " .. tostring(title)
     end

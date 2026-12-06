@@ -356,7 +356,7 @@ local function LoadSettingsConfig()
 end
 
 local function SaveSettingsConfig()
-    if ConfigSaving or not ConfigReady or not ConfigDirty then return false end
+    if ConfigSaving or not ConfigReady or not ConfigDirty or not Settings.AutoSaveConfig then return false end
     if type(writefile) ~= "function" then
         if not ConfigWarningShown then
             ConfigWarningShown = true
@@ -518,7 +518,7 @@ local function StartSettingsAutoSave()
                     ConfigDirty = true
                 end
             end
-            if ConfigDirty then SaveSettingsConfig() end
+            if ConfigDirty and Settings.AutoSaveConfig then SaveSettingsConfig() end
         end
     end))
 end
@@ -3175,6 +3175,21 @@ local Version = New("TextLabel", Top, {
     TextSize = 10,
     TextXAlignment = Enum.TextXAlignment.Left,
 })
+local OptionsButton = New("TextButton", Top, {
+    Name = "Options",
+    Position = UDim2.fromOffset(305, 1),
+    Size = UDim2.fromOffset(108, 22),
+    BackgroundColor3 = Color3.fromRGB(35, 42, 54),
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    Font = Enum.Font.GothamBold,
+    Text = "⚙ OPTIONS",
+    TextColor3 = Color3.fromRGB(198, 208, 222),
+    TextSize = 9,
+})
+New("UICorner", OptionsButton, { CornerRadius = UDim.new(1, 0) })
+New("UIStroke", OptionsButton, { Color = Color3.fromRGB(91, 107, 126), Transparency = 0.55, Thickness = 1 })
+
 local StatusPill = New("TextButton", Top, {
     Name = "Status",
     AnchorPoint = Vector2.new(1, 0),
@@ -3824,7 +3839,7 @@ end
 
 -- Nidal-style liquid interactions: soft spring-like scale, luminous hover rim
 -- and a restrained press bounce without changing any control dimensions.
-for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton, KenButton, ENV.__NightBountyAimUI.ConfigButton }) do
+for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton, KenButton, OptionsButton, ENV.__NightBountyAimUI.ConfigButton }) do
     local scale = New("UIScale", button, { Scale = 1 })
     local stroke = button:FindFirstChildOfClass("UIStroke")
     local function animateScale(value, duration, style, direction)

@@ -1019,6 +1019,198 @@ local function ApplyNoclip(character)
     end
 end
 
+-- START-only traversal assists, adapted from the Nidal Hub noclip/high-jump
+-- behaviour. Original collision and jump settings are restored on pause/stop.
+local NoclipAssist = {
+    Enabled = false,
+    Character = nil,
+    Saved = setmetatable({}, { __mode = "k" }),
+    DescendantConnection = nil,
+    CharacterConnection = nil,
+    PhysicsConnection = nil,
+}
+
+local function RestoreNoclipAssistParts()
+    for part, previous in pairs(NoclipAssist.Saved) do
+        pcall(function()
+            if part.Parent then part.CanCollide = previous end
+        end)
+    end
+    NoclipAssist.Saved = setmetatable({}, { __mode = "k" })
+end
+
+local function ApplyNoclipAssistPart(part)
+    if not (part and part:IsA("BasePart")) then return end
+    if NoclipAssist.Saved[part] == nil then
+        NoclipAssist.Saved[part] = part.CanCollide
+    end
+    if part.CanCollide then
+        pcall(function() part.CanCollide = false end)
+    end
+end
+
+local function BindNoclipAssistCharacter(character)
+    if NoclipAssist.DescendantConnection then
+        NoclipAssist.DescendantConnection:Disconnect()
+        NoclipAssist.DescendantConnection = nil
+    end
+
+    RestoreNoclipAssistParts()
+    NoclipAssist.Character = character
+    if not character then return end
+
+    for _, descendant in ipairs(character:GetDescendants()) do
+        ApplyNoclipAssistPart(descendant)
+    end
+    NoclipAssist.DescendantConnection = character.DescendantAdded:Connect(ApplyNoclipAssistPart)
+end
+
+local function EnforceNoclipAssist()
+    if not NoclipAssist.Enabled then return end
+    local character = LocalPlayer.Character
+    if character ~= NoclipAssist.Character then
+        BindNoclipAssistCharacter(character)
+    end
+    if not character then return end
+
+    for part in pairs(NoclipAssist.Saved) do
+        if part.Parent and part.CanCollide then
+            pcall(function() part.CanCollide = false end)
+        end
+    end
+end
+
+local function StartNoclipAssist()
+    if NoclipAssist.Enabled then
+        EnforceNoclipAssist()
+        return
+    end
+
+    NoclipAssist.Enabled = true
+    BindNoclipAssistCharacter(LocalPlayer.Character)
+
+    NoclipAssist.CharacterConnection = LocalPlayer.CharacterAdded:Connect(function(character)
+        if NoclipAssist.Enabled then
+            BindNoclipAssistCharacter(character)
+        end
+    end)
+
+    local ok, connection = pcall(function()
+        if RunService.PreSimulation then
+            return RunService.PreSimulation:Connect(EnforceNoclipAssist)
+        end
+        return RunService.Stepped:Connect(EnforceNoclipAssist)
+    end)
+    if ok then
+        NoclipAssist.PhysicsConnection = connection
+    else
+        LastError = "Noclip monitor: " .. tostring(connection)
+    end
+end
+
+local function StopNoclipAssist()
+    NoclipAssist.Enabled = false
+    for _, key in ipairs({ "PhysicsConnection", "CharacterConnection", "DescendantConnection" }) do
+        local connection = NoclipAssist[key]
+        if connection then
+            pcall(function() connection:Disconnect() end)
+            NoclipAssist[key] = nil
+        end
+    end
+    RestoreNoclipAssistParts()
+    NoclipAssist.Character = nil
+end
+
+local HighJumpAssist = {
+    Enabled = false,
+    Humanoid = nil,
+    OriginalJumpPower = nil,
+    OriginalJumpHeight = nil,
+    PropertyConnection = nil,
+    Applying = false,
+    Value = 100,
+}
+
+local function RestoreHighJumpAssistHumanoid()
+    local controller = HighJumpAssist
+    local humanoid = controller.Humanoid
+    if humanoid and humanoid.Parent then
+        controller.Applying = true
+        pcall(function()
+            if controller.OriginalJumpPower ~= nil then
+                humanoid.JumpPower = controller.OriginalJumpPower
+            end
+            if controller.OriginalJumpHeight ~= nil then
+                humanoid.JumpHeight = controller.OriginalJumpHeight
+            end
+        end)
+        controller.Applying = false
+    end
+end
+
+local function ApplyHighJumpAssist(humanoid)
+    local controller = HighJumpAssist
+    if not controller.Enabled or not humanoid or not humanoid.Parent or humanoid.Health <= 0 then return end
+
+    if controller.Humanoid ~= humanoid then
+        if controller.PropertyConnection then
+            controller.PropertyConnection:Disconnect()
+            controller.PropertyConnection = nil
+        end
+        RestoreHighJumpAssistHumanoid()
+        controller.Humanoid = humanoid
+        controller.OriginalJumpPower = humanoid.JumpPower
+        controller.OriginalJumpHeight = humanoid.JumpHeight
+
+        local propertyName = humanoid.UseJumpPower and "JumpPower" or "JumpHeight"
+        controller.PropertyConnection = humanoid:GetPropertyChangedSignal(propertyName):Connect(function()
+            if controller.Enabled and not controller.Applying and controller.Humanoid == humanoid then
+                controller.Applying = true
+                pcall(function()
+                    humanoid[propertyName] = controller.Value
+                end)
+                controller.Applying = false
+            end
+        end)
+    end
+
+    local propertyName = humanoid.UseJumpPower and "JumpPower" or "JumpHeight"
+    controller.Applying = true
+    pcall(function()
+        humanoid[propertyName] = controller.Value
+    end)
+    controller.Applying = false
+end
+
+local function StartHighJumpAssist()
+    HighJumpAssist.Enabled = true
+    ApplyHighJumpAssist(GetHumanoid(LocalPlayer))
+end
+
+local function StopHighJumpAssist()
+    local controller = HighJumpAssist
+    controller.Enabled = false
+    if controller.PropertyConnection then
+        controller.PropertyConnection:Disconnect()
+        controller.PropertyConnection = nil
+    end
+    RestoreHighJumpAssistHumanoid()
+    controller.Humanoid = nil
+    controller.OriginalJumpPower = nil
+    controller.OriginalJumpHeight = nil
+    controller.Applying = false
+end
+
+local function StartTraversalAssist()
+    StartNoclipAssist()
+    StartHighJumpAssist()
+end
+
+local function StopTraversalAssist()
+    StopNoclipAssist()
+    StopHighJumpAssist()
+end
+
 local function ClearFlight()
     for _, key in ipairs({ "Velocity", "Force", "Attachment" }) do
         local object = Runtime.Flight[key]
@@ -2827,8 +3019,10 @@ TrackConnection(StartButton.MouseButton1Click:Connect(function()
     StartButton.BackgroundColor3 = Settings.AutoBounty and Color3.fromRGB(39, 63, 91) or Color3.fromRGB(48, 37, 83)
     if not Settings.AutoBounty then
         ClearTarget(false)
+        StopTraversalAssist()
         UpdateStatus("IDLE")
     else
+        StartTraversalAssist()
         NoTargetSince = os.clock()
         UpdateStatus("HUNTING")
     end
@@ -2927,6 +3121,7 @@ end))
 TrackConnection(LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.3)
     SetAutoMoveControls(false)
+    if Settings.AutoBounty then ApplyHighJumpAssist(GetHumanoid(LocalPlayer)) end
     RestoreCollision()
     ClearFlight()
     StopSpeedBoost()
@@ -3104,6 +3299,7 @@ function Runtime.Stop()
         pcall(function() task.cancel(thread) end)
     end
     StopMovement()
+    StopTraversalAssist()
     StopTargetSpectate()
     StopWalkOnWater()
     pcall(function() AccentSweep:Cancel() end)

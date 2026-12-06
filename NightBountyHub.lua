@@ -2177,10 +2177,15 @@ local function BuildAllEquipmentSkillCycle()
     local character = GetCharacter(LocalPlayer)
     local backpack = LocalPlayer:FindFirstChild("Backpack")
 
+    local transformedValue = character and character:FindFirstChild("RaceTransformed")
+    local isV4Transformed = transformedValue and transformedValue.Value == true
     for _, container in ipairs({ character, backpack }) do
         if container then
             for _, tool in ipairs(container:GetChildren()) do
-                if tool:IsA("Tool") and keyMap[tool.ToolTip] and not seen[tool] then
+                local weaponTip = tool.ToolTip
+                local v4Gate = Settings.V4Only and Settings.V4Only[weaponTip] == true
+                if tool:IsA("Tool") and keyMap[weaponTip] and not seen[tool]
+                    and (not v4Gate or isV4Transformed) then
                     seen[tool] = true
                     table.insert(tools, tool)
                 end
@@ -2226,10 +2231,15 @@ local function TryAutoSkills()
     end
     if action.Tool.Parent ~= GetCharacter(LocalPlayer) then return end
 
+    local weaponTip = action.Tool.ToolTip
+    local holds = Settings.Hold and Settings.Hold[weaponTip]
+    local holdDuration = holds and tonumber(holds[action.Key]) or 0.1
+    holdDuration = math.clamp(holdDuration, 0.1, 1)
+
     AimController.LastAction = "skill"
     AimController.LastSkillKey = action.Key
-    AimController.SkillActiveUntil = os.clock() + 0.45
-    PressKey(action.Key, 0.07)
+    AimController.SkillActiveUntil = os.clock() + holdDuration + 0.2
+    PressKey(action.Key, holdDuration)
     LastSkillAt = os.clock()
 end
 

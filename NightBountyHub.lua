@@ -2869,8 +2869,10 @@ TrackConnection(LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.3)
     RestoreCollision()
     ClearFlight()
-    if Settings.AutoBounty then
-        ApplyNoclip(character)
+    StopSpeedBoost()
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if Settings.AutoBounty and CurrentTarget and humanoid then
+        EnsureNidalSpeedBoost(humanoid)
     end
     if CurrentTarget and Settings.SpectateTarget then
         StartTargetSpectate(CurrentTarget)

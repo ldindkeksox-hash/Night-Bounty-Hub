@@ -1923,6 +1923,7 @@ KenButton.Parent = KenRow
 
 local UpdateHUD
 local RefreshAimConfig
+local Footer, ErrorLabel
 
 -- Dedicated aim settings view inside the existing 520 x 356 panel.
 -- It replaces the dashboard content temporarily and never resizes the window.
@@ -2245,8 +2246,8 @@ TrackConnection(MethodButton.Activated:Connect(function()
     if MethodPopup.Visible then SkillPopup.Visible = false end
 end))
 
-local Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 315), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
-local ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 335), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
+Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 315), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
+ErrorLabel = MakeLabel(Panel, "", UDim2.fromOffset(17, 335), UDim2.new(1, -34, 0, 12), Enum.Font.Gotham, 8, Color3.fromRGB(255, 143, 143))
 
 -- Drag support for the compact overlay.
 do

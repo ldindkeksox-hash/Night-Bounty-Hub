@@ -217,13 +217,19 @@ local NumericSettingLimits = {
     ServerMaxPlayers = { 1, 20 },
 }
 
-local function DeepCopyConfigValue(value)
+local function DeepCopyConfigValue(value, depth)
     if type(value) ~= "table" then return value end
+    depth = depth or 0
+    if depth >= 5 then return nil end
     local copy = {}
     for key, child in pairs(value) do
-        if type(key) == "string" then
-            if type(child) == "boolean" or type(child) == "string" or type(child) == "number" then
+        if type(key) == "string" or type(key) == "number" then
+            local childType = type(child)
+            if childType == "boolean" or childType == "string" or childType == "number" then
                 copy[key] = child
+            elseif childType == "table" then
+                local nested = DeepCopyConfigValue(child, depth + 1)
+                if nested then copy[key] = nested end
             end
         end
     end
@@ -254,6 +260,45 @@ local function ValidateAndApplySetting(key, value)
         for skillKey in pairs(validKeys) do
             if type(value[skillKey]) == "boolean" then
                 updated[skillKey] = value[skillKey]
+            end
+        end
+        Settings[key] = updated
+        return
+    elseif key == "SkillKeys" then
+        if type(value) ~= "table" then return end
+        local allowed = { Z = true, X = true, C = true, V = true, F = true }
+        local updated = DeepCopyConfigValue(current)
+        for weaponTip, list in pairs(value) do
+            if type(list) == "table" and type(updated[weaponTip]) == "table" then
+                local clean = {}
+                for _, skillKey in ipairs(list) do
+                    if type(skillKey) == "string" and allowed[skillKey] and not table.find(clean, skillKey) then
+                        table.insert(clean, skillKey)
+                    end
+                end
+                updated[weaponTip] = clean
+            end
+        end
+        Settings[key] = updated
+        return
+    elseif key == "V4Only" then
+        if type(value) ~= "table" then return end
+        local updated = DeepCopyConfigValue(current)
+        for weaponTip in pairs(updated) do
+            if type(value[weaponTip]) == "boolean" then updated[weaponTip] = value[weaponTip] end
+        end
+        Settings[key] = updated
+        return
+    elseif key == "Hold" then
+        if type(value) ~= "table" then return end
+        local updated = DeepCopyConfigValue(current)
+        for weaponTip, holds in pairs(value) do
+            if type(holds) == "table" and type(updated[weaponTip]) == "table" then
+                for skillKey, duration in pairs(holds) do
+                    if updated[weaponTip][skillKey] ~= nil and tonumber(duration) then
+                        updated[weaponTip][skillKey] = math.clamp(math.floor(tonumber(duration) * 10 + 0.5) / 10, 0.1, 1)
+                    end
+                end
             end
         end
         Settings[key] = updated
@@ -351,17 +396,32 @@ if InjectedConfig then
         AutoEnablePVP = "AutoPVP",
         AutoFlee = "AutoFlee",
         AutoFleeHP = "FleeHP",
+        GravityFleeRecoverHP = "GravityFleeRecoverHP",
         AutoHaki = "AutoHaki",
         AutoKen = "AutoKen",
         AutoV3 = "AutoV3",
         AutoSoru = "AutoSoru",
         GravityTP = "GravityTP",
         ESP = "ESP",
+        ESP_FontSize = "ESP_FontSize",
+        ESP_ShowDistance = "ESP_ShowDistance",
+        ESP_ShowHealth = "ESP_ShowHealth",
+        ESP_ShowLevel = "ESP_ShowLevel",
+        ESP_ShowName = "ESP_ShowName",
+        ESP_ShowPVP = "ESP_ShowPVP",
+        FPSBoost = "FPSBoost",
+        Dragonstorm = "Dragonstorm",
+        VoidFruitM1 = "VoidFruitM1",
         WaterWalk = "WalkOnWater",
         HoldWeapon = "HoldWeapon",
-        SelectTeam = "SelectTeam",
+        HopBountyRange = "HopBountyRange",
+        HopPlayerRange = "HopPlayerRange",
         LockTime = "TargetLockSeconds",
+        MaxStaySeconds = "MaxStaySeconds",
+        SelectTeam = "SelectTeam",
         ServerRegion = "ServerRegion",
+        AutoLoadConfig = "AutoLoadConfig",
+        AutoSaveConfig = "AutoSaveConfig",
     }
     for externalKey, internalKey in pairs(configMap) do
         local value = InjectedConfig[externalKey]
@@ -373,11 +433,11 @@ if InjectedConfig then
     if InjectedConfig.AutoBounty ~= nil then
         Settings.AutoBounty = InjectedConfig.AutoBounty == true
     end
-    if InjectedConfig.FastAttack ~= nil then
-        Settings.AutoAttack = InjectedConfig.FastAttack == true
-    elseif InjectedConfig.FruitM1 ~= nil then
-        Settings.AutoAttack = InjectedConfig.FruitM1 == true
-    end
+    Settings.FastAttack = InjectedConfig.FastAttack == true
+    Settings.FruitM1 = InjectedConfig.FruitM1 == true
+    -- Keep automatic punches disabled unless specifically enabled by a
+    -- compatible setting. The separate FruitM1 toggle controls fruit clicks.
+    Settings.AutoAttack = Settings.FastAttack or Settings.FruitM1
     if InjectedConfig.LockTime ~= nil then
         local lockTime = tonumber(InjectedConfig.LockTime)
         if lockTime then Settings.TargetLockSeconds = math.clamp(lockTime, 30, 600) end
@@ -409,9 +469,19 @@ if InjectedConfig then
         Gun = ConvertSkillList(InjectedConfig.GunSkills, Settings.SkillKeys.Gun),
     }
 
-    local playerRange = tostring(InjectedConfig.HopPlayerRange or "")
-    local maxPlayers = string.match(playerRange, "%d+%s*%-%s*(%d+)")
-    if maxPlayers then Settings.ServerMaxPlayers = math.clamp(tonumber(maxPlayers) or 12, 1, 20) end
+    if type(InjectedConfig.Hold) == "table" then
+        ValidateAndApplySetting("Hold", InjectedConfig.Hold)
+    end
+    if type(InjectedConfig.V4Only) == "table" then
+        ValidateAndApplySetting("V4Only", InjectedConfig.V4Only)
+    end
+
+    local playerRange = tostring(InjectedConfig.HopPlayerRange or Settings.HopPlayerRange)
+    local minPlayers, maxPlayers = string.match(playerRange, "(%d+)%s*%-%s*(%d+)")
+    if minPlayers and maxPlayers then
+        Settings.ServerMinPlayers = math.clamp(tonumber(minPlayers) or 1, 1, 20)
+        Settings.ServerMaxPlayers = math.clamp(tonumber(maxPlayers) or 12, Settings.ServerMinPlayers, 20)
+    end
 end
 
 Settings.M1Interval = 1.2
@@ -429,7 +499,9 @@ if not hadSavedConfig then
 end
 
 local function if not InjectedConfig or InjectedConfig.AutoSaveConfig ~= false then
+    if Settings.AutoSaveConfig then
     StartSettingsAutoSave()
+end
 end
     TrackThread(task.spawn(function()
         while Alive() do

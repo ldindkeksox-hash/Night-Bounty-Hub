@@ -10,7 +10,7 @@ Independent Blox Fruits bounty-hunting project with a compact target dashboard a
 - Actions: Reset, Hop Server and Skip Target.
 - Target spectating is enabled by default and follows the selected player while character chase runs independently.
 - No Discord tab, invite, or Discord promotion.
-- The menu opens paused. Press START to begin; hunting is not auto-started by default.
+- Auto Bounty starts automatically on load, matching the supplied launch configuration. The main panel shows the Hunting status plus Reset, Hop Server and Skip Target controls.
 
 ## Gravity F teleport
 
@@ -41,7 +41,7 @@ The settings are built into the script; no separate getgenv().Config table is re
 
 | Setting | Default |
 |---|---:|
-| AutoBounty | Paused; press START |
+| AutoBounty | On at launch |
 | AutoEnablePVP / AutoHaki / AutoKen | On |
 | AutoFlee / AutoFleeHP | On / 20% |
 | GravityFleeRecoverHP | 90% |

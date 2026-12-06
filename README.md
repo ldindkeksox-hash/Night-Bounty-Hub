@@ -11,7 +11,7 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently approaches using the Nidal-style WalkSpeed+jump controller.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
 - `VIEW ON/OFF` button to toggle spectating without disabling target selection or chase.
-- Optional long-range Gravity F rush when a Gravity fruit is equipped; after the fruit movement ends, the regular Nidal-style WalkSpeed chase takes over. `G-TP ON/OFF` toggles it.
+- Optional long-range direct client-side teleport toward the selected bounty target (when farther than 350 studs); `TP ON/OFF` toggles it, then the regular Nidal-style WalkSpeed chase takes over.
 - Target filtering for living players, PvP-enabled status, safe-zone markers, same-team players and configurable level/distance limits.
 - Target lock timeout and temporary skip list.
 - Auto-equip preference for a selected weapon family (Melee by default).
@@ -57,7 +57,7 @@ While spectating on PC, **hold right mouse button and drag** to orbit around the
 
 ## Long-range approach
 
-When `G-TP` is enabled and a Gravity fruit with its `InFlight` state is present, the script requests the Gravity F movement for targets beyond 1,000 studs. Once the fruit movement ends, the Nidal-style WalkSpeed chase resumes. Without that fruit, the same WalkSpeed chase handles the approach. The ability/remote contract can change with game updates.
+When `TP` is enabled and the selected target is more than 350 studs away, the script attempts a one-step client-side character-root reposition to a point just behind the target. It then hands control back to the normal Nidal-style WalkSpeed chase. This does not use the Gravity fruit. Roblox can correct or block client-side character movement, so it is not guaranteed to replicate as a server-authoritative teleport in every session.
 
 ## Combat and race options
 

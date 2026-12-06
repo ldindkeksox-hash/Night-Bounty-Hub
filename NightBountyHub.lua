@@ -69,6 +69,12 @@ local Settings = {
     GravityTP = true,
     AutoAttack = true,
     AutoSkills = true,
+    SkillKeys = {
+        Melee = { "Z", "X", "C" },
+        Sword = { "Z", "X" },
+        ["Blox Fruit"] = { "Z", "X", "C", "V" },
+        Gun = { "Z", "X" },
+    },
     AutoPVP = true,
     AutoHaki = true,
     AutoKen = true,
@@ -149,7 +155,7 @@ local LastConfigFingerprint = nil
 
 local NumericSettingLimits = {
     FleeHP = { 1, 100 },
-    TargetLockSeconds = { 300, 600 },
+    TargetLockSeconds = { 30, 600 },
     TargetSkipSeconds = { 120, 300 },
     MaxTargetDistance = { 100, 100000 },
     MaxLevelGap = { 0, 10000 },
@@ -281,7 +287,73 @@ local function SaveConfiguration()
     if ConfigReady then ConfigDirty = true end
 end
 
-local hadSavedConfig = LoadSettingsConfig()
+local InjectedConfig = type(ENV.Config) == "table" and ENV.Config or nil
+local shouldLoadSavedConfig = not InjectedConfig or InjectedConfig.AutoLoadConfig ~= false
+local hadSavedConfig = shouldLoadSavedConfig and LoadSettingsConfig() or false
+
+-- Accept the same public config keys used by the RJR Auto Bounty loader.
+-- Injected values are applied after the local JSON file so the launch config
+-- takes priority for this run.
+if InjectedConfig then
+    local configMap = {
+        AutoEnablePVP = "AutoPVP",
+        AutoFlee = "AutoFlee",
+        AutoFleeHP = "FleeHP",
+        AutoHaki = "AutoHaki",
+        AutoKen = "AutoKen",
+        AutoV3 = "AutoV3",
+        AutoSoru = "AutoSoru",
+        GravityTP = "GravityTP",
+        ESP = "ESP",
+        WaterWalk = "WalkOnWater",
+        HoldWeapon = "HoldWeapon",
+        LockTime = "TargetLockSeconds",
+        ServerRegion = "ServerRegion",
+    }
+    for externalKey, internalKey in pairs(configMap) do
+        local value = InjectedConfig[externalKey]
+        if value ~= nil then
+            ValidateAndApplySetting(internalKey, value)
+        end
+    end
+
+    if InjectedConfig.AutoBounty ~= nil then
+        Settings.AutoBounty = InjectedConfig.AutoBounty == true
+    end
+    if InjectedConfig.FastAttack ~= nil then
+        Settings.AutoAttack = InjectedConfig.FastAttack == true
+    elseif InjectedConfig.FruitM1 ~= nil then
+        Settings.AutoAttack = InjectedConfig.FruitM1 == true
+    end
+    if InjectedConfig.LockTime ~= nil then
+        local lockTime = tonumber(InjectedConfig.LockTime)
+        if lockTime then Settings.TargetLockSeconds = math.clamp(lockTime, 30, 600) end
+    end
+
+    local function ConvertSkillList(value, fallback)
+        if type(value) ~= "table" then return fallback end
+        local allowed = { Z = true, X = true, C = true, V = true, F = true }
+        local result = {}
+        for _, key in ipairs(value) do
+            if type(key) == "string" and allowed[key] and not table.find(result, key) then
+                table.insert(result, key)
+            end
+        end
+        return result
+    end
+
+    Settings.SkillKeys = {
+        Melee = ConvertSkillList(InjectedConfig.MeleeSkills, Settings.SkillKeys.Melee),
+        Sword = ConvertSkillList(InjectedConfig.SwordSkills, Settings.SkillKeys.Sword),
+        ["Blox Fruit"] = ConvertSkillList(InjectedConfig.FruitSkills, Settings.SkillKeys["Blox Fruit"]),
+        Gun = ConvertSkillList(InjectedConfig.GunSkills, Settings.SkillKeys.Gun),
+    }
+
+    local playerRange = tostring(InjectedConfig.HopPlayerRange or "")
+    local maxPlayers = string.match(playerRange, "%d+%s*%-%s*(%d+)")
+    if maxPlayers then Settings.ServerMaxPlayers = math.clamp(tonumber(maxPlayers) or 12, 1, 20) end
+end
+
 Settings.M1Interval = 1.2
 Settings.AttackRange = 35
 ConfigReady = true
@@ -296,7 +368,9 @@ if not hadSavedConfig then
     ConfigDirty = true
 end
 
-local function StartSettingsAutoSave()
+local function if not InjectedConfig or InjectedConfig.AutoSaveConfig ~= false then
+    StartSettingsAutoSave()
+end
     TrackThread(task.spawn(function()
         while Alive() do
             task.wait(0.75)
@@ -1906,7 +1980,7 @@ local function TryFastAttack()
 end
 
 local function BuildAllEquipmentSkillCycle()
-    local keyMap = {
+    local keyMap = Settings.SkillKeys or {
         Melee = { "Z", "X", "C" },
         Sword = { "Z", "X" },
         ["Blox Fruit"] = { "Z", "X", "C", "V" },

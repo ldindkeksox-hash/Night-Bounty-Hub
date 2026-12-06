@@ -1489,7 +1489,8 @@ local function FindBountySpawnBypass(targetPosition, playerPosition)
             if position then
                 local fromPlayer = (position - playerPosition).Magnitude
                 local fromTarget = (position - targetPosition).Magnitude
-                if fromPlayer <= 10000 and fromTarget < bestTargetDistance then
+                if fromPlayer <= 10000 and fromTarget + 500 < (targetPosition - playerPosition).Magnitude
+                    and fromTarget < bestTargetDistance then
                     local ok, pivot = pcall(function() return model:GetModelCFrame() end)
                     if not ok or typeof(pivot) ~= "CFrame" then
                         ok, pivot = pcall(function() return model:GetPivot() end)

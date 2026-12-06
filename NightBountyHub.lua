@@ -92,8 +92,8 @@ local Settings = {
     MaxTargetDistance = 30000,
     MaxLevelGap = 700,
     ChaseSpeed = 250,
-    AttackRange = 450,
-    M1Interval = 2.0,
+    AttackRange = 35,
+    M1Interval = 1.2,
     HoldWeapon = "Melee",
     AutoEquip = true,
     ServerRegion = "Random",
@@ -154,8 +154,8 @@ local NumericSettingLimits = {
     MaxTargetDistance = { 100, 100000 },
     MaxLevelGap = { 0, 10000 },
     ChaseSpeed = { 80, 250 },
-    AttackRange = { 25, 1000 },
-    M1Interval = { 2.0, 2.50 },
+    AttackRange = { 25, 35 },
+    M1Interval = { 1.2, 2.50 },
     ServerMaxPlayers = { 1, 20 },
 }
 
@@ -282,6 +282,8 @@ local function SaveConfiguration()
 end
 
 local hadSavedConfig = LoadSettingsConfig()
+Settings.M1Interval = 1.2
+Settings.AttackRange = 35
 ConfigReady = true
 local fingerprintOk, initialFingerprint = pcall(function()
     return HttpService:JSONEncode(CollectSettingsConfig())
@@ -1695,7 +1697,7 @@ local function TryFastAttack()
     if not character or not myRoot or not targetCharacter or not targetRoot or not targetHumanoid then return end
     if targetHumanoid.Health <= 0 then return end
     local distance = (targetRoot.Position - myRoot.Position).Magnitude
-    if distance > Settings.AttackRange then return end
+    if distance > math.min(Settings.AttackRange, 35) then return end
 
     local equipped = GetEquippedTool()
     if not equipped and not character:FindFirstChild("EquippedWeapon") then return end
@@ -1706,7 +1708,7 @@ local function TryFastAttack()
     -- Nidal Hub's fruit-M1 pattern, narrowed to the currently selected bounty target.
     if equipped and equipped.ToolTip == "Blox Fruit" then
         local leftClick = equipped:FindFirstChild("LeftClickRemote")
-        if leftClick and leftClick:IsA("RemoteEvent") and distance <= 500 then
+        if leftClick and leftClick:IsA("RemoteEvent") and distance <= 35 then
             local direction = (targetRoot.Position - myRoot.Position)
             if direction.Magnitude > 0 then
                 SafeCall(function() leftClick:FireServer(direction.Unit, 1, true) end)
@@ -1736,7 +1738,7 @@ local function BuildAllEquipmentSkillCycle()
     local keyMap = {
         Melee = { "Z", "X", "C" },
         Sword = { "Z", "X" },
-        ["Blox Fruit"] = { "Z", "X", "C", "V", "F" },
+        ["Blox Fruit"] = { "Z", "X", "C", "V" },
         Gun = { "Z", "X" },
     }
     local priority = { Melee = 1, Sword = 2, ["Blox Fruit"] = 3, Gun = 4 }

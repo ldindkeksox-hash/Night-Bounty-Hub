@@ -2068,6 +2068,307 @@ local function StopWalkOnWater()
     RestoreWalkOnWater()
 end
 
+-- Reversible, local-only graphics optimization modelled on RJR's queued FPS
+-- optimization. It never removes characters, tools, hitboxes or remotes.
+local FPSBoost = {
+    Enabled = false,
+    Saved = setmetatable({}, { __mode = "k" }),
+    Seen = setmetatable({}, { __mode = "k" }),
+    Queue = {},
+    Head = 1,
+    Tail = 0,
+    Worker = nil,
+    WorldAdded = nil,
+    LightAdded = nil,
+}
+local function FPSWrite(object, property, value)
+    pcall(function()
+        local original = object[property]
+        if original == value then return end
+        local saved = FPSBoost.Saved[object]
+        if not saved then saved = {}; FPSBoost.Saved[object] = saved end
+        if not saved[property] then saved[property] = { Original = original } end
+        saved[property].Applied = value
+        object[property] = value
+    end)
+end
+local function FPSProtected(object)
+    local characters = Workspace:FindFirstChild("Characters")
+    local cursor = object
+    while cursor and cursor ~= Workspace and cursor ~= Lighting do
+        if cursor == Workspace.CurrentCamera or cursor == characters
+            or cursor:IsA("Tool") or cursor:IsA("GuiBase2d")
+            or (cursor:IsA("Model") and cursor:FindFirstChildOfClass("Humanoid")) then
+            return true
+        end
+        cursor = cursor.Parent
+    end
+    return false
+end
+local function FPSApply(object)
+    if object:IsA("ParticleEmitter") or object:IsA("Trail") or object:IsA("Beam")
+        or object:IsA("Fire") or object:IsA("Smoke") or object:IsA("Sparkles") then
+        if not object.Parent or object.Parent.Name ~= "ElectricFire" then
+            FPSWrite(object, "Enabled", false)
+        end
+    elseif object:IsA("PostEffect") then
+        FPSWrite(object, "Enabled", false)
+    elseif object:IsA("BasePart") then
+        FPSWrite(object, "CastShadow", false)
+        local map = Workspace:FindFirstChild("Map")
+        if map and object:IsDescendantOf(map) then
+            FPSWrite(object, "Material", Enum.Material.SmoothPlastic)
+            FPSWrite(object, "Reflectance", 0)
+        end
+    elseif object:IsA("Decal") or object:IsA("Texture") then
+        local map = Workspace:FindFirstChild("Map")
+        if map and object:IsDescendantOf(map) then
+            FPSWrite(object, "Transparency", 1)
+        end
+    end
+end
+local function FPSPush(object, walk)
+    FPSBoost.Tail += 1
+    FPSBoost.Queue[FPSBoost.Tail] = { Object = object, Walk = walk }
+end
+local function FPSDrain()
+    local began, count = os.clock(), 0
+    while FPSBoost.Head <= FPSBoost.Tail and count < 100 and os.clock() - began < 0.003 do
+        local item = FPSBoost.Queue[FPSBoost.Head]
+        FPSBoost.Queue[FPSBoost.Head] = nil
+        FPSBoost.Head += 1
+        count += 1
+        local object = item.Object
+        if FPSBoost.Enabled then
+            if object and object.Parent and not FPSBoost.Seen[object] and not FPSProtected(object) then
+                FPSBoost.Seen[object] = true
+                pcall(FPSApply, object)
+                if item.Walk then
+                    for _, child in ipairs(object:GetChildren()) do FPSPush(child, true) end
+                end
+            end
+        else
+            local saved = object and FPSBoost.Saved[object]
+            if saved then
+                for property, record in pairs(saved) do
+                    pcall(function()
+                        if object[property] == record.Applied then object[property] = record.Original end
+                    end)
+                end
+                FPSBoost.Saved[object] = nil
+            end
+        end
+    end
+    if FPSBoost.Head > FPSBoost.Tail then
+        FPSBoost.Queue, FPSBoost.Head, FPSBoost.Tail = {}, 1, 0
+        if not FPSBoost.Enabled and FPSBoost.Worker then
+            FPSBoost.Worker:Disconnect()
+            FPSBoost.Worker = nil
+        end
+    end
+end
+local function SetFPSBoost(enabled)
+    enabled = enabled == true
+    if FPSBoost.Enabled == enabled then return end
+    FPSBoost.Enabled = enabled
+    if FPSBoost.WorldAdded then FPSBoost.WorldAdded:Disconnect(); FPSBoost.WorldAdded = nil end
+    if FPSBoost.LightAdded then FPSBoost.LightAdded:Disconnect(); FPSBoost.LightAdded = nil end
+    FPSBoost.Queue, FPSBoost.Head, FPSBoost.Tail = {}, 1, 0
+    FPSBoost.Seen = setmetatable({}, { __mode = "k" })
+    if enabled then
+        FPSWrite(Lighting, "GlobalShadows", false)
+        local terrain = Workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            FPSWrite(terrain, "WaterWaveSize", 0)
+            FPSWrite(terrain, "WaterWaveSpeed", 0)
+            FPSWrite(terrain, "WaterReflectance", 0)
+        end
+        pcall(function()
+            local rendering = settings().Rendering
+            FPSWrite(rendering, "QualityLevel", Enum.QualityLevel.Level01)
+        end)
+        FPSPush(Workspace, true)
+        FPSPush(Lighting, true)
+        FPSBoost.WorldAdded = Workspace.DescendantAdded:Connect(function(object) FPSPush(object, false) end)
+        FPSBoost.LightAdded = Lighting.DescendantAdded:Connect(function(object) FPSPush(object, false) end)
+    else
+        for object in pairs(FPSBoost.Saved) do FPSPush(object, false) end
+    end
+    if not FPSBoost.Worker then
+        FPSBoost.Worker = RunService.Heartbeat:Connect(FPSDrain)
+    end
+end
+local function StartFPSBoost()
+    Settings.FPSBoost = true
+    SetFPSBoost(true)
+end
+local function StopFPSBoost()
+    Settings.FPSBoost = false
+    SetFPSBoost(false)
+end
+if Settings.FPSBoost then StartFPSBoost() end
+
+-- ESP for player targets: all display elements are controlled by the supplied flags.
+local ESPObjects = {}
+local function RemovePlayerESP(player)
+    local objects = ESPObjects[player]
+    if objects then
+        if objects.Highlight and objects.Highlight.Parent then objects.Highlight:Destroy() end
+        if objects.Billboard and objects.Billboard.Parent then objects.Billboard:Destroy() end
+        ESPObjects[player] = nil
+    end
+    local character = player and player.Character
+    if character then
+        local oldHighlight = character:FindFirstChild("NidalESPHighlight")
+        if oldHighlight then oldHighlight:Destroy() end
+        local head = character:FindFirstChild("Head")
+        local oldBillboard = head and head:FindFirstChild("NidalESPBillboard")
+        if oldBillboard then oldBillboard:Destroy() end
+    end
+end
+local function CreatePlayerESP(player)
+    if player == LocalPlayer then return nil end
+    local character = GetCharacter(player)
+    local head = character and character:FindFirstChild("Head")
+    local humanoid = GetHumanoid(player)
+    if not character or not head or not humanoid or humanoid.Health <= 0 then
+        RemovePlayerESP(player)
+        return nil
+    end
+
+    local objects = ESPObjects[player]
+    if objects and objects.Character ~= character then
+        RemovePlayerESP(player)
+        objects = nil
+    end
+    if not objects then
+        objects = { Character = character }
+        ESPObjects[player] = objects
+    end
+
+    if not objects.Highlight or not objects.Highlight.Parent then
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "NidalESPHighlight"
+        highlight.FillColor = Color3.fromRGB(255, 80, 80)
+        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+        highlight.FillTransparency = 0.6
+        highlight.OutlineTransparency = 0.1
+        highlight.Adornee = character
+        highlight.Parent = character
+        objects.Highlight = highlight
+    end
+    if not objects.Billboard or not objects.Billboard.Parent then
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "NidalESPBillboard"
+        billboard.AlwaysOnTop = true
+        billboard.AutoLocalize = false
+        billboard.Size = UDim2.new(0, 200, 0, 110)
+        billboard.StudsOffset = Vector3.new(0, 4.5, 0)
+        billboard.Adornee = head
+        billboard.Parent = head
+
+        local info = Instance.new("TextLabel")
+        info.Name = "InfoLabel"
+        info.AutoLocalize = false
+        info.Size = UDim2.new(1, 0, 0, 80)
+        info.BackgroundTransparency = 1
+        info.TextStrokeTransparency = 0.1
+        info.TextStrokeColor3 = Color3.new(0, 0, 0)
+        info.Font = Enum.Font.GothamBold
+        info.TextSize = Settings.ESP_FontSize
+        info.TextColor3 = Color3.new(1, 1, 1)
+        info.RichText = true
+        info.TextYAlignment = Enum.TextYAlignment.Bottom
+        info.Parent = billboard
+
+        local barBack = Instance.new("Frame")
+        barBack.Name = "HealthBarBG"
+        barBack.Size = UDim2.new(0, 110, 0, 5)
+        barBack.Position = UDim2.new(0.5, -55, 0, 92)
+        barBack.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        barBack.BorderSizePixel = 0
+        barBack.Parent = billboard
+        local backCorner = Instance.new("UICorner")
+        backCorner.CornerRadius = UDim.new(1, 0)
+        backCorner.Parent = barBack
+        local barFill = Instance.new("Frame")
+        barFill.Name = "HealthBarFG"
+        barFill.Size = UDim2.fromScale(1, 1)
+        barFill.BackgroundColor3 = Color3.fromRGB(0, 255, 130)
+        barFill.BorderSizePixel = 0
+        barFill.Parent = barBack
+        local fillCorner = Instance.new("UICorner")
+        fillCorner.CornerRadius = UDim.new(1, 0)
+        fillCorner.Parent = barFill
+
+        objects.Billboard = billboard
+        objects.Info = info
+        objects.BarBG = barBack
+        objects.BarFG = barFill
+    end
+    return objects
+end
+local function IsPlayerPVPEnabled(player)
+    return player:GetAttribute("PvpDisabled") ~= true
+end
+TrackThread(task.spawn(function()
+    while Alive() do
+        task.wait(0.2)
+        if Settings.ESP then
+            local myRoot = GetRoot(LocalPlayer)
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= LocalPlayer then
+                    local root = GetRoot(player)
+                    local humanoid = GetHumanoid(player)
+                    local head = player.Character and player.Character:FindFirstChild("Head")
+                    if root and humanoid and head and humanoid.Health > 0 then
+                        local objects = CreatePlayerESP(player)
+                        if objects and objects.Info then
+                            local parts = {}
+                            if Settings.ESP_ShowName then
+                                table.insert(parts, "<b>" .. player.Name .. "</b>")
+                            end
+                            if Settings.ESP_ShowLevel then
+                                table.insert(parts, '<font color="#FFFFFF">Lv. ' .. tostring(GetLevel(player) or "???") .. '</font>')
+                            end
+                            if Settings.ESP_ShowPVP then
+                                local color = IsPlayerPVPEnabled(player) and "#00FF88" or "#FF4D4D"
+                                local text = IsPlayerPVPEnabled(player) and "[ PVP ON ]" or "[ PVP OFF ]"
+                                table.insert(parts, '<font color="' .. color .. '">' .. text .. '</font>')
+                            end
+                            local line = ""
+                            if Settings.ESP_ShowHealth then
+                                line = '<font color="#FFFFFF">HP: ' .. math.floor(humanoid.Health)
+                                    .. "/" .. math.floor(humanoid.MaxHealth) .. '</font> '
+                            end
+                            if Settings.ESP_ShowDistance and myRoot then
+                                line = line .. '<font color="#FFFFFF">['
+                                    .. math.floor((myRoot.Position - root.Position).Magnitude) .. 'm]</font>'
+                            end
+                            if line ~= "" then table.insert(parts, line) end
+                            objects.Info.Text = table.concat(parts, "\n")
+                            objects.Info.TextSize = math.clamp(tonumber(Settings.ESP_FontSize) or 8, 8, 28)
+                            objects.BarBG.Visible = Settings.ESP_ShowHealth
+                            local percent = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+                            objects.BarFG.Size = UDim2.fromScale(percent, 1)
+                            if percent > 0.5 then
+                                objects.BarFG.BackgroundColor3 = Color3.fromRGB(255 * (1 - percent) * 2, 255, 50)
+                            else
+                                objects.BarFG.BackgroundColor3 = Color3.fromRGB(255, 255 * percent * 2, 50)
+                            end
+                        end
+                    elseif ESPObjects[player] then
+                        RemovePlayerESP(player)
+                    end
+                end
+            end
+        else
+            for player in pairs(ESPObjects) do RemovePlayerESP(player) end
+        end
+    end
+end))
+TrackConnection(Players.PlayerRemoving:Connect(RemovePlayerESP))
+
 -- Restore the saved Walk on Water preference on launch.
 if Settings.WalkOnWater then
     StartWalkOnWater()

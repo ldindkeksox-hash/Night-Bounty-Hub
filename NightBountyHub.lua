@@ -1684,6 +1684,34 @@ do
 
         return true
     end
+
+    -- Release a late Gravity F response if the original cast wait already
+    -- ended before the server switched InFlight on.
+    TrackThread(task.spawn(function()
+        while Alive() do
+            task.wait(0.2)
+            if Settings.AutoBounty and Settings.GravityTP and not GravityTeleportBusy
+                and os.clock() - GravityTeleportLastAt > 1.5 then
+                local tool = FindGravityTool()
+                local character = GetCharacter(LocalPlayer)
+                local humanoid = GetHumanoid(LocalPlayer)
+                local root = GetRoot(LocalPlayer)
+                if tool and character and tool.Parent == character and humanoid and root
+                    and tool:FindFirstChild("InFlight") and tool.InFlight.Value == true then
+                    GravityTeleportBusy = true
+                    local deadline = os.clock() + GRAVITY_TP_RELEASE_TIMEOUT
+                    while Alive() and tool.Parent == GetCharacter(LocalPlayer)
+                        and tool:FindFirstChild("InFlight") and tool.InFlight.Value == true
+                        and os.clock() < deadline do
+                        root = GetRoot(LocalPlayer) or root
+                        if root then InvokeGravityRemotes(humanoid, "F", root.CFrame) end
+                        task.wait(0.2)
+                    end
+                    GravityTeleportBusy = false
+                end
+            end
+        end
+    end))
 end
 
 local function SetTarget(player)
@@ -2439,6 +2467,7 @@ local AccentLine = New("Frame", Panel, {
     BorderSizePixel = 0,
 })
 New("UICorner", AccentLine, { CornerRadius = UDim.new(1, 0) })
+AccentLine.Visible = false
 local AccentGradient = New("UIGradient", AccentLine, {
     Rotation = 0,
     Color = ColorSequence.new({
@@ -2556,8 +2585,8 @@ local function MakeLabel(parent, text, position, size, font, textSize, color, xA
 end
 
 MakeLabel(SessionCard, "SESSION", UDim2.fromOffset(12, 8), UDim2.fromOffset(100, 14), Enum.Font.GothamBold, 9, Color3.fromRGB(120, 139, 171))
-local EarnedValue = MakeLabel(SessionCard, "+0", UDim2.fromOffset(12, 26), UDim2.fromOffset(190, 30), Enum.Font.GothamBold, 24, Color3.fromRGB(244, 248, 255))
-MakeLabel(SessionCard, "Bounty earned", UDim2.fromOffset(12, 53), UDim2.fromOffset(180, 14), Enum.Font.Gotham, 10, Color3.fromRGB(129, 144, 170))
+local EarnedValue = MakeLabel(SessionCard, "+0", UDim2.fromOffset(12, 30), UDim2.fromOffset(190, 30), Enum.Font.GothamBold, 24, Color3.fromRGB(244, 248, 255))
+MakeLabel(SessionCard, "Bounty earned", UDim2.fromOffset(12, 59), UDim2.fromOffset(180, 14), Enum.Font.Gotham, 10, Color3.fromRGB(150, 162, 179))
 local SessionMeta = MakeLabel(SessionCard, "Time 00:00:00   ·   Kills 0", UDim2.fromOffset(12, 80), UDim2.fromOffset(210, 16), Enum.Font.GothamMedium, 10, Color3.fromRGB(205, 215, 232))
 SessionMeta.Visible = false
 local SessionTimeLabel = MakeLabel(SessionCard, "Time elapsed", UDim2.fromOffset(12, 126), UDim2.fromOffset(120, 16), Enum.Font.Gotham, 10, Color3.fromRGB(145, 158, 177))

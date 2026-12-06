@@ -1481,9 +1481,50 @@ StartGravityRushIfNeeded = function()
                 return
             end
 
-            -- This asks the game's own entrance system to place us at a known
-            -- destination. Unlike setting HumanoidRootPart.CFrame locally,
-            -- the request is processed by the game server.
+            -- First try the public Auto-Bounty BTP pattern: repeatedly request
+            -- the target-adjacent position while the Humanoid is in Physics.
+            -- A single local CFrame write is commonly corrected by the server,
+            -- so every attempt is bounded and followed by a distance check.
+            local directArrived = false
+            local directDeadline = os.clock() + 1.25
+            while Alive() and token == GravityTeleportToken
+                and CurrentTarget == targetPlayer and os.clock() < directDeadline do
+                local currentRoot = GetRoot(LocalPlayer)
+                local currentTargetRoot = GetRoot(targetPlayer)
+                local currentHumanoid = GetHumanoid(LocalPlayer)
+                if not currentRoot or not currentTargetRoot or not currentHumanoid
+                    or currentHumanoid.Health <= 0 then
+                    break
+                end
+
+                local targetDistance = (currentTargetRoot.Position - currentRoot.Position).Magnitude
+                if targetDistance <= 250 then
+                    directArrived = true
+                    break
+                end
+
+                pcall(function()
+                    currentHumanoid:ChangeState(15)
+                    currentRoot.CFrame = currentTargetRoot.CFrame * CFrame.new(0, 0, 12)
+                end)
+                task.wait(0.1)
+            end
+
+            -- Verify that the server kept the position near the moving target.
+            local verifyRoot = GetRoot(LocalPlayer)
+            local verifyTargetRoot = GetRoot(targetPlayer)
+            if verifyRoot and verifyTargetRoot
+                and (verifyTargetRoot.Position - verifyRoot.Position).Magnitude <= 250 then
+                directArrived = true
+            end
+
+            if directArrived then
+                LastError = nil
+                return
+            end
+
+            -- If the server rejects the target-adjacent BTP, fall back to the
+            -- game's supported entrance request; normal chase handles the rest.
             local callDone = false
             local callOk, callResult = false, nil
             task.spawn(function()
@@ -1501,32 +1542,30 @@ StartGravityRushIfNeeded = function()
             end
 
             if not callDone then
-                LastError = "Fast TP request timed out; normal chase will continue."
+                LastError = "Direct BTP was rejected; entrance request timed out."
                 return
             end
             if not callOk then
-                LastError = "Fast TP request failed: " .. tostring(callResult)
+                LastError = "Direct BTP was rejected; entrance request failed: " .. tostring(callResult)
                 return
             end
 
-            -- Confirm that the server actually moved the character before we
-            -- hand the remaining approach back to the normal chase controller.
             local arrivalDeadline = os.clock() + 3.0
-            local arrived = false
+            local entranceArrived = false
             while Alive() and token == GravityTeleportToken
                 and CurrentTarget == targetPlayer and os.clock() < arrivalDeadline do
                 local currentRoot = GetRoot(LocalPlayer)
                 if currentRoot and (currentRoot.Position - startPosition).Magnitude >= 50 then
-                    arrived = true
+                    entranceArrived = true
                     break
                 end
                 task.wait(0.05)
             end
 
-            if arrived then
-                LastError = nil
+            if entranceArrived then
+                LastError = "Direct BTP was rejected; moved to a map entrance, normal chase continues."
             else
-                LastError = "This entrance was not accepted by the server; normal chase will continue."
+                LastError = "Direct BTP and entrance TP were not accepted; normal chase continues."
             end
         end)
 

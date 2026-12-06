@@ -1605,21 +1605,30 @@ local Panel = New("Frame", Screen, {
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
     Size = UDim2.fromOffset(520, 356),
-    BackgroundColor3 = Color3.fromRGB(12, 16, 27),
-    BackgroundTransparency = 0.04,
+    BackgroundColor3 = Color3.fromRGB(10, 13, 28),
+    BackgroundTransparency = 0.08,
     BorderSizePixel = 0,
 })
-New("UICorner", Panel, { CornerRadius = UDim.new(0, 16) })
-local PanelStroke = New("UIStroke", Panel, { Color = Color3.fromRGB(82, 112, 166), Transparency = 0.18, Thickness = 1.25 })
+New("UICorner", Panel, { CornerRadius = UDim.new(0, 22) })
+local PanelStroke = New("UIStroke", Panel, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.12, Thickness = 1.35 })
+local PanelStrokeGradient = New("UIGradient", PanelStroke, {
+    Rotation = 0,
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(151, 105, 255)),
+        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(30, 211, 235)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(151, 105, 255)),
+    }),
+})
 local PanelGradient = New("UIGradient", Panel, {
     Rotation = 25,
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(23, 28, 48)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 15, 25)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 23, 53)),
+        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(13, 24, 42)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 13, 27)),
     }),
 })
 
-local PanelScale = New("UIScale", Panel, { Scale = 0.94 })
+local PanelScale = New("UIScale", Panel, { Scale = 0.92 })
 local AccentLine = New("Frame", Panel, {
     Name = "AccentLine",
     Position = UDim2.fromOffset(16, 44),
@@ -1631,13 +1640,15 @@ New("UICorner", AccentLine, { CornerRadius = UDim.new(1, 0) })
 local AccentGradient = New("UIGradient", AccentLine, {
     Rotation = 0,
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(117, 91, 255)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(40, 211, 231)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(117, 91, 255)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(151, 105, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(30, 211, 235)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(151, 105, 255)),
     }),
 })
 local AccentSweep = TweenService:Create(AccentGradient, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 })
 AccentSweep:Play()
+local PanelBorderSweep = TweenService:Create(PanelStrokeGradient, TweenInfo.new(11, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 })
+PanelBorderSweep:Play()
 
 local Top = New("Frame", Panel, {
     Name = "Top",
@@ -1659,7 +1670,7 @@ local Version = New("TextLabel", Top, {
     Position = UDim2.fromOffset(144, 2),
     Size = UDim2.fromOffset(96, 22),
     Font = Enum.Font.Gotham,
-    Text = "Bounty Engine",
+    Text = "LIQUID GLASS",
     TextColor3 = Color3.fromRGB(130, 148, 180),
     TextSize = 10,
     TextXAlignment = Enum.TextXAlignment.Left,
@@ -1669,14 +1680,18 @@ local StatusPill = New("TextLabel", Top, {
     AnchorPoint = Vector2.new(1, 0),
     Position = UDim2.new(1, 0, 0, 0),
     Size = UDim2.fromOffset(112, 24),
-    BackgroundColor3 = Color3.fromRGB(24, 53, 46),
+    BackgroundColor3 = Color3.fromRGB(35, 31, 60),
     BorderSizePixel = 0,
     Font = Enum.Font.GothamBold,
     Text = "●  IDLE",
-    TextColor3 = Color3.fromRGB(108, 232, 179),
+    TextColor3 = Color3.fromRGB(199, 183, 255),
     TextSize = 10,
 })
 New("UICorner", StatusPill, { CornerRadius = UDim.new(1, 0) })
+local StatusPillStroke = New("UIStroke", StatusPill, { Color = Color3.fromRGB(151, 105, 255), Transparency = 0.54, Thickness = 1 })
+New("UIGradient", StatusPillStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
 local StatusPillScale = New("UIScale", StatusPill, { Scale = 1 })
 
 local function MakeCard(name, position, size)
@@ -1684,12 +1699,26 @@ local function MakeCard(name, position, size)
         Name = name,
         Position = position,
         Size = size,
-        BackgroundColor3 = Color3.fromRGB(20, 27, 42),
-        BackgroundTransparency = 0.15,
+        BackgroundColor3 = Color3.fromRGB(13, 20, 38),
+        BackgroundTransparency = 0.19,
         BorderSizePixel = 0,
     })
-    New("UICorner", card, { CornerRadius = UDim.new(0, 11) })
-    New("UIStroke", card, { Color = Color3.fromRGB(71, 87, 116), Transparency = 0.72, Thickness = 1 })
+    New("UICorner", card, { CornerRadius = UDim.new(0, 14) })
+    New("UIGradient", card, {
+        Rotation = 28,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(27, 25, 55)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 24, 38)),
+        }),
+    })
+    local cardStroke = New("UIStroke", card, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.67, Thickness = 1 })
+    New("UIGradient", cardStroke, {
+        Rotation = 0,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(151, 105, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 211, 235)),
+        }),
+    })
     return card
 end
 
@@ -1725,28 +1754,34 @@ local TargetBounty = MakeLabel(TargetCard, "Bounty  —", UDim2.fromOffset(12, 8
 local TargetHealthBack = New("Frame", TargetCard, {
     Position = UDim2.fromOffset(12, 116),
     Size = UDim2.fromOffset(158, 7),
-    BackgroundColor3 = Color3.fromRGB(42, 51, 68),
+    BackgroundColor3 = Color3.fromRGB(34, 39, 61),
     BorderSizePixel = 0,
 })
 New("UICorner", TargetHealthBack, { CornerRadius = UDim.new(1, 0) })
 local TargetHealthFill = New("Frame", TargetHealthBack, {
     Size = UDim2.fromScale(1, 1),
-    BackgroundColor3 = Color3.fromRGB(80, 218, 147),
+    BackgroundColor3 = Color3.fromRGB(30, 211, 235),
     BorderSizePixel = 0,
 })
 New("UICorner", TargetHealthFill, { CornerRadius = UDim.new(1, 0) })
 local TargetHealthText = MakeLabel(TargetCard, "Health  —", UDim2.fromOffset(12, 126), UDim2.fromOffset(158, 12), Enum.Font.Gotham, 9, Color3.fromRGB(137, 154, 183))
 local TargetCardScale = New("UIScale", TargetCard, { Scale = 1 })
-local TargetCardGlow = New("UIStroke", TargetCard, { Color = Color3.fromRGB(61, 190, 225), Transparency = 0.72, Thickness = 1.1 })
+local TargetCardGlow = New("UIStroke", TargetCard, { Color = Color3.fromRGB(151, 105, 255), Transparency = 0.68, Thickness = 1.1 })
+New("UIGradient", TargetCardGlow, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
 local TargetAvatarRing = New("Frame", TargetCard, {
     Name = "TargetAvatarRing",
     Position = UDim2.fromOffset(178, 31),
     Size = UDim2.fromOffset(48, 48),
-    BackgroundColor3 = Color3.fromRGB(17, 26, 42),
+    BackgroundColor3 = Color3.fromRGB(17, 22, 43),
     BorderSizePixel = 0,
 })
 New("UICorner", TargetAvatarRing, { CornerRadius = UDim.new(1, 0) })
-local TargetAvatarRingStroke = New("UIStroke", TargetAvatarRing, { Color = Color3.fromRGB(72, 196, 224), Transparency = 0.28, Thickness = 1.5 })
+local TargetAvatarRingStroke = New("UIStroke", TargetAvatarRing, { Color = Color3.fromRGB(151, 105, 255), Transparency = 0.24, Thickness = 1.5 })
+New("UIGradient", TargetAvatarRingStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
 local TargetAvatar = New("ImageLabel", TargetAvatarRing, {
     Name = "Portrait",
     Position = UDim2.fromOffset(4, 4),
@@ -1764,7 +1799,7 @@ local GravityButton = New("TextButton", TargetCard, {
     Name = "GravityRushToggle",
     Position = UDim2.fromOffset(176, 104),
     Size = UDim2.fromOffset(56, 23),
-    BackgroundColor3 = Color3.fromRGB(49, 96, 123),
+    BackgroundColor3 = Color3.fromRGB(47, 39, 82),
     BorderSizePixel = 0,
     AutoButtonColor = false,
     Font = Enum.Font.GothamBold,
@@ -1772,8 +1807,11 @@ local GravityButton = New("TextButton", TargetCard, {
     TextColor3 = Color3.fromRGB(223, 245, 255),
     TextSize = 8,
 })
-New("UICorner", GravityButton, { CornerRadius = UDim.new(0, 7) })
-New("UIStroke", GravityButton, { Color = Color3.fromRGB(91, 186, 218), Transparency = 0.5, Thickness = 1 })
+New("UICorner", GravityButton, { CornerRadius = UDim.new(0, 10) })
+local GravityButtonStroke = New("UIStroke", GravityButton, { Color = Color3.fromRGB(151, 105, 255), Transparency = 0.34, Thickness = 1 })
+New("UIGradient", GravityButtonStroke, {
+    Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+})
 
 local ButtonRow = New("Frame", Panel, {
     BackgroundTransparency = 1,
@@ -1786,21 +1824,26 @@ local function MakeButton(name, text, x, width, color)
         Position = UDim2.fromOffset(x, 0),
         Size = UDim2.fromOffset(width, 32),
         BackgroundColor3 = color,
+        BackgroundTransparency = 0.12,
         BorderSizePixel = 0,
-        AutoButtonColor = true,
+        AutoButtonColor = false,
         Font = Enum.Font.GothamBold,
         Text = text,
         TextColor3 = Color3.fromRGB(244, 247, 255),
         TextSize = 10,
     })
-    New("UICorner", button, { CornerRadius = UDim.new(0, 8) })
+    New("UICorner", button, { CornerRadius = UDim.new(0, 10) })
+    local stroke = New("UIStroke", button, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.42, Thickness = 1 })
+    New("UIGradient", stroke, {
+        Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+    })
     return button
 end
-local StartButton = MakeButton("Start", "▶  START", 0, 96, Color3.fromRGB(49, 135, 101))
-local SkipButton = MakeButton("Skip", "SKIP TARGET", 104, 92, Color3.fromRGB(54, 72, 105))
-local CameraButton = MakeButton("Camera", "VIEW  ON", 204, 82, Color3.fromRGB(42, 105, 135))
-local HopButton = MakeButton("Hop", "HOP SERVER", 294, 90, Color3.fromRGB(82, 71, 135))
-local ResetButton = MakeButton("Reset", "RESET", 392, 96, Color3.fromRGB(89, 61, 76))
+local StartButton = MakeButton("Start", "▶  START", 0, 96, Color3.fromRGB(48, 37, 83))
+local SkipButton = MakeButton("Skip", "SKIP TARGET", 104, 92, Color3.fromRGB(25, 34, 57))
+local CameraButton = MakeButton("Camera", "VIEW  ON", 204, 82, Color3.fromRGB(24, 54, 72))
+local HopButton = MakeButton("Hop", "HOP SERVER", 294, 90, Color3.fromRGB(47, 39, 82))
+local ResetButton = MakeButton("Reset", "RESET", 392, 96, Color3.fromRGB(58, 38, 57))
 
 local OptionRow = New("Frame", Panel, {
     BackgroundTransparency = 1,
@@ -1813,6 +1856,7 @@ local function MakeOptionButton(name, label, x, width, color)
         Position = UDim2.fromOffset(x, 0),
         Size = UDim2.fromOffset(width, 27),
         BackgroundColor3 = color,
+        BackgroundTransparency = 0.12,
         BorderSizePixel = 0,
         AutoButtonColor = false,
         Font = Enum.Font.GothamBold,
@@ -1820,24 +1864,27 @@ local function MakeOptionButton(name, label, x, width, color)
         TextColor3 = Color3.fromRGB(240, 246, 255),
         TextSize = 8,
     })
-    New("UICorner", button, { CornerRadius = UDim.new(0, 7) })
-    New("UIStroke", button, { Color = Color3.fromRGB(110, 142, 188), Transparency = 0.62, Thickness = 1 })
+    New("UICorner", button, { CornerRadius = UDim.new(0, 9) })
+    local stroke = New("UIStroke", button, { Color = Color3.fromRGB(103, 119, 164), Transparency = 0.48, Thickness = 1 })
+    New("UIGradient", stroke, {
+        Color = ColorSequence.new(Color3.fromRGB(151, 105, 255), Color3.fromRGB(30, 211, 235)),
+    })
     return button
 end
-local AllSkillsButton = MakeOptionButton("AllSkills", "ALL SKILLS ON", 0, 84, Color3.fromRGB(41, 118, 101))
-local V3Button = MakeOptionButton("AutoV3", "V3 OFF", 89, 48, Color3.fromRGB(65, 66, 112))
-local V4Button = MakeOptionButton("AutoV4", "V4 OFF", 142, 48, Color3.fromRGB(65, 66, 112))
-local WaterButton = MakeOptionButton("WalkOnWater", "WATER OFF", 195, 66, Color3.fromRGB(43, 98, 119))
-local AimM1Button = MakeOptionButton("AimM1", "M1 AIM OFF", 266, 65, Color3.fromRGB(112, 58, 68))
-local AimSkillsButton = MakeOptionButton("AimSkills", "SKILL AIM OFF", 336, 68, Color3.fromRGB(112, 58, 68))
-local PredictionButton = MakeOptionButton("AimPrediction", "PRED OFF", 409, 58, Color3.fromRGB(60, 77, 123))
+local AllSkillsButton = MakeOptionButton("AllSkills", "ALL SKILLS ON", 0, 84, Color3.fromRGB(38, 45, 80))
+local V3Button = MakeOptionButton("AutoV3", "V3 OFF", 89, 48, Color3.fromRGB(27, 34, 58))
+local V4Button = MakeOptionButton("AutoV4", "V4 OFF", 142, 48, Color3.fromRGB(27, 34, 58))
+local WaterButton = MakeOptionButton("WalkOnWater", "WATER OFF", 195, 66, Color3.fromRGB(24, 47, 65))
+local AimM1Button = MakeOptionButton("AimM1", "M1 AIM OFF", 266, 65, Color3.fromRGB(55, 37, 62))
+local AimSkillsButton = MakeOptionButton("AimSkills", "SKILL AIM OFF", 336, 68, Color3.fromRGB(55, 37, 62))
+local PredictionButton = MakeOptionButton("AimPrediction", "PRED OFF", 409, 58, Color3.fromRGB(27, 38, 68))
 
 local KenRow = New("Frame", Panel, {
     BackgroundTransparency = 1,
     Position = UDim2.fromOffset(16, 279),
     Size = UDim2.new(1, -32, 0, 30),
 })
-local KenButton = MakeOptionButton("AutoKen", "INSTINCT ON", 0, 110, Color3.fromRGB(37, 116, 105))
+local KenButton = MakeOptionButton("AutoKen", "INSTINCT ON", 0, 110, Color3.fromRGB(24, 47, 65))
 KenButton.Parent = KenRow
 
 local Footer = MakeLabel(Panel, "ATTACK  ON  ·  ALL SKILLS  ON  ·  V3  OFF  ·  V4  OFF", UDim2.fromOffset(17, 315), UDim2.new(1, -34, 0, 16), Enum.Font.GothamMedium, 9, Color3.fromRGB(121, 142, 175))
@@ -1872,28 +1919,34 @@ do
 end
 
 
--- Refined micro-interactions: hover lift, press feedback and a soft panel entrance.
+-- Nidal-style liquid interactions: soft spring-like scale, luminous hover rim
+-- and a restrained press bounce without changing any control dimensions.
 for _, button in ipairs({ StartButton, SkipButton, CameraButton, HopButton, ResetButton, GravityButton, AllSkillsButton, V3Button, V4Button, WaterButton, AimM1Button, AimSkillsButton, PredictionButton, KenButton }) do
-    local baseSize = button.Size
-    local baseColor = button.BackgroundColor3
+    local scale = New("UIScale", button, { Scale = 1 })
+    local stroke = button:FindFirstChildOfClass("UIStroke")
+    local function animateScale(value, duration, style, direction)
+        TweenService:Create(scale, TweenInfo.new(duration, style, direction), { Scale = value }):Play()
+    end
     TrackConnection(button.MouseEnter:Connect(function()
-        TweenService:Create(button, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            Size = UDim2.fromOffset(baseSize.X.Offset, baseSize.Y.Offset + 2),
-            BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.10),
-        }):Play()
+        animateScale(1.035, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+        if stroke then
+            TweenService:Create(stroke, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.12 }):Play()
+        end
     end))
     TrackConnection(button.MouseLeave:Connect(function()
-        TweenService:Create(button, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            Size = baseSize, BackgroundColor3 = baseColor,
-        }):Play()
+        animateScale(1, 0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+        if stroke then
+            TweenService:Create(stroke, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.44 }):Play()
+        end
     end))
     TrackConnection(button.MouseButton1Down:Connect(function()
-        TweenService:Create(button, TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            Size = UDim2.fromOffset(baseSize.X.Offset - 3, baseSize.Y.Offset - 1),
-        }):Play()
+        animateScale(0.96, 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
     end))
     TrackConnection(button.MouseButton1Up:Connect(function()
-        TweenService:Create(button, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = baseSize }):Play()
+        animateScale(1.025, 0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+        task.delay(0.1, function()
+            if scale and scale.Parent then animateScale(1, 0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out) end
+        end)
     end))
 end
 
@@ -1910,17 +1963,17 @@ UpdateStatus = function(text)
     StatusPill.Text = "●  " .. text
     local background, foreground
     if text == "CHASING" then
-        background, foreground = Color3.fromRGB(24, 53, 46), Color3.fromRGB(108, 232, 179)
+        background, foreground = Color3.fromRGB(22, 53, 66), Color3.fromRGB(111, 226, 239)
     elseif text == "AT RISK" or text == "FLEEING" then
-        background, foreground = Color3.fromRGB(75, 43, 36), Color3.fromRGB(255, 166, 120)
+        background, foreground = Color3.fromRGB(75, 43, 59), Color3.fromRGB(255, 166, 192)
     elseif text == "HUNTING" then
-        background, foreground = Color3.fromRGB(47, 53, 83), Color3.fromRGB(161, 181, 255)
+        background, foreground = Color3.fromRGB(48, 40, 82), Color3.fromRGB(196, 180, 255)
     elseif text == "SERVER HOP" or text == "HOPPING" then
-        background, foreground = Color3.fromRGB(54, 48, 86), Color3.fromRGB(185, 171, 255)
+        background, foreground = Color3.fromRGB(53, 43, 88), Color3.fromRGB(190, 175, 255)
     elseif text == "HOP FAILED" then
-        background, foreground = Color3.fromRGB(76, 43, 48), Color3.fromRGB(255, 151, 155)
+        background, foreground = Color3.fromRGB(76, 43, 57), Color3.fromRGB(255, 151, 184)
     else
-        background, foreground = Color3.fromRGB(43, 48, 62), Color3.fromRGB(170, 183, 205)
+        background, foreground = Color3.fromRGB(33, 33, 54), Color3.fromRGB(194, 198, 219)
     end
     TweenService:Create(StatusPill, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
         BackgroundColor3 = background, TextColor3 = foreground,
@@ -1946,11 +1999,11 @@ AnimateTargetLock = function(player)
     TargetLockLabel.Visible = true
     TargetLockLabel.Text = "LOCKED"
     TargetCardScale.Scale = 0.94
-    TargetCardGlow.Color = Color3.fromRGB(77, 226, 231)
+    TargetCardGlow.Color = Color3.fromRGB(151, 105, 255)
     TargetCardGlow.Transparency = 0.05
-    TargetAvatarRingStroke.Color = Color3.fromRGB(104, 231, 234)
+    TargetAvatarRingStroke.Color = Color3.fromRGB(30, 211, 235)
     TargetAvatarRingStroke.Transparency = 0.05
-    TweenService:Create(TargetCardScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+    TweenService:Create(TargetCardScale, TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
     TweenService:Create(TargetCardGlow, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.52 }):Play()
     TweenService:Create(TargetAvatarRingStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.35 }):Play()
     TargetName.TextColor3 = Color3.fromRGB(130, 244, 238)
@@ -2000,26 +2053,26 @@ local function UpdateHUD()
     end
 
     CameraButton.Text = Settings.SpectateTarget and "VIEW  ON" or "VIEW  OFF"
-    CameraButton.BackgroundColor3 = Settings.SpectateTarget and Color3.fromRGB(42, 105, 135) or Color3.fromRGB(54, 65, 83)
+    CameraButton.BackgroundColor3 = Settings.SpectateTarget and Color3.fromRGB(24, 54, 72) or Color3.fromRGB(25, 31, 51)
     GravityButton.Text = Settings.GravityTP and "G-TP ON" or "G-TP OFF"
-    GravityButton.BackgroundColor3 = Settings.GravityTP and Color3.fromRGB(49, 96, 123) or Color3.fromRGB(54, 65, 83)
+    GravityButton.BackgroundColor3 = Settings.GravityTP and Color3.fromRGB(47, 39, 82) or Color3.fromRGB(25, 31, 51)
 
     AllSkillsButton.Text = Settings.AutoSkills and "ALL SKILLS ON" or "ALL SKILLS OFF"
-    AllSkillsButton.BackgroundColor3 = Settings.AutoSkills and Color3.fromRGB(41, 118, 101) or Color3.fromRGB(54, 65, 83)
+    AllSkillsButton.BackgroundColor3 = Settings.AutoSkills and Color3.fromRGB(57, 43, 99) or Color3.fromRGB(25, 31, 51)
     V3Button.Text = Settings.AutoV3 and "V3 ON" or "V3 OFF"
-    V3Button.BackgroundColor3 = Settings.AutoV3 and Color3.fromRGB(74, 91, 156) or Color3.fromRGB(54, 65, 83)
+    V3Button.BackgroundColor3 = Settings.AutoV3 and Color3.fromRGB(72, 51, 126) or Color3.fromRGB(25, 31, 51)
     V4Button.Text = Settings.AutoV4 and "V4 ON" or "V4 OFF"
-    V4Button.BackgroundColor3 = Settings.AutoV4 and Color3.fromRGB(74, 91, 156) or Color3.fromRGB(54, 65, 83)
+    V4Button.BackgroundColor3 = Settings.AutoV4 and Color3.fromRGB(72, 51, 126) or Color3.fromRGB(25, 31, 51)
     WaterButton.Text = Settings.WalkOnWater and "WATER ON" or "WATER OFF"
-    WaterButton.BackgroundColor3 = Settings.WalkOnWater and Color3.fromRGB(43, 130, 153) or Color3.fromRGB(54, 65, 83)
+    WaterButton.BackgroundColor3 = Settings.WalkOnWater and Color3.fromRGB(19, 92, 112) or Color3.fromRGB(25, 31, 51)
     AimM1Button.Text = Settings.AimM1 and "M1 AIM ON" or "M1 AIM OFF"
-    AimM1Button.BackgroundColor3 = Settings.AimM1 and Color3.fromRGB(139, 66, 85) or Color3.fromRGB(54, 65, 83)
+    AimM1Button.BackgroundColor3 = Settings.AimM1 and Color3.fromRGB(86, 44, 106) or Color3.fromRGB(28, 28, 47)
     AimSkillsButton.Text = Settings.AimSkills and "SKILL AIM ON" or "SKILL AIM OFF"
-    AimSkillsButton.BackgroundColor3 = Settings.AimSkills and Color3.fromRGB(139, 66, 85) or Color3.fromRGB(54, 65, 83)
+    AimSkillsButton.BackgroundColor3 = Settings.AimSkills and Color3.fromRGB(86, 44, 106) or Color3.fromRGB(28, 28, 47)
     PredictionButton.Text = Settings.AimPrediction and "PRED ON" or "PRED OFF"
-    PredictionButton.BackgroundColor3 = Settings.AimPrediction and Color3.fromRGB(73, 101, 160) or Color3.fromRGB(54, 65, 83)
+    PredictionButton.BackgroundColor3 = Settings.AimPrediction and Color3.fromRGB(41, 75, 126) or Color3.fromRGB(25, 31, 51)
     KenButton.Text = Settings.AutoKen and "INSTINCT ON" or "INSTINCT OFF"
-    KenButton.BackgroundColor3 = Settings.AutoKen and Color3.fromRGB(37, 116, 105) or Color3.fromRGB(54, 65, 83)
+    KenButton.BackgroundColor3 = Settings.AutoKen and Color3.fromRGB(17, 88, 103) or Color3.fromRGB(25, 34, 50)
 
     Footer.Text = "ATTACK  " .. (Settings.AutoAttack and "ON" or "OFF")
         .. "  ·  ALL SKILLS  " .. (Settings.AutoSkills and "ON" or "OFF")
@@ -2036,6 +2089,7 @@ end
 TrackConnection(StartButton.MouseButton1Click:Connect(function()
     Settings.AutoBounty = not Settings.AutoBounty
     StartButton.Text = Settings.AutoBounty and "Ⅱ  PAUSE" or "▶  START"
+    StartButton.BackgroundColor3 = Settings.AutoBounty and Color3.fromRGB(39, 63, 91) or Color3.fromRGB(48, 37, 83)
     if not Settings.AutoBounty then
         ClearTarget(false)
         UpdateStatus("IDLE")
@@ -2250,6 +2304,8 @@ function Runtime.Stop()
     StopMovement()
     StopTargetSpectate()
     StopWalkOnWater()
+    pcall(function() AccentSweep:Cancel() end)
+    pcall(function() PanelBorderSweep:Cancel() end)
     if AimController.FOVCircle then
         pcall(function() AimController.FOVCircle:Remove() end)
         AimController.FOVCircle = nil

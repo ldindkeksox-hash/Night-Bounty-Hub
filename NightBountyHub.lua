@@ -1449,23 +1449,9 @@ StartGravityRushIfNeeded = function()
     local distance = (targetRoot.Position - myRoot.Position).Magnitude
     if distance <= 1000 then return false end
 
+    -- Keep entrance data only as a fallback. The target-adjacent BTP attempt
+    -- must run even when this Sea has no useful requestEntrance destination.
     local entrance, entranceDistance = FindNearestBountyEntrance(targetRoot.Position)
-    if not entrance then
-        GravityTeleportLastAt = os.clock()
-        LastError = "Fast TP has no entrance data for PlaceId " .. tostring(game.PlaceId)
-            .. " (" .. GetSeaName() .. "); normal chase will continue."
-        return false
-    end
-
-    -- Use Fast TP only when the game's own entrance would noticeably shorten
-    -- the remaining distance. Normal chase handles the last stretch.
-    if entranceDistance + 500 >= distance then return false end
-
-    local commF = GetCommF()
-    if not commF or not commF:IsA("RemoteFunction") then
-        LastError = "Fast TP: CommF_ remote is unavailable; normal chase will continue."
-        return false
-    end
 
     GravityTeleportBusy = true
     GravityTeleportLastAt = os.clock()
@@ -1523,8 +1509,19 @@ StartGravityRushIfNeeded = function()
                 return
             end
 
-            -- If the server rejects the target-adjacent BTP, fall back to the
-            -- game's supported entrance request; normal chase handles the rest.
+            -- If the server rejects the target-adjacent BTP, use a map entrance
+            -- only when it actually shortens the remaining route.
+            if not entrance or entranceDistance + 500 >= distance then
+                LastError = "Direct BTP was rejected; no useful entrance is available, normal chase continues."
+                return
+            end
+
+            local commF = GetCommF()
+            if not commF or not commF:IsA("RemoteFunction") then
+                LastError = "Direct BTP was rejected; CommF_ is unavailable, normal chase continues."
+                return
+            end
+
             local callDone = false
             local callOk, callResult = false, nil
             task.spawn(function()

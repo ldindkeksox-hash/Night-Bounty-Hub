@@ -87,8 +87,8 @@ local Settings = {
     AutoFlee = true,
     ESP = false,
     FleeHP = 28,
-    TargetLockSeconds = 90,
-    TargetSkipSeconds = 30,
+    TargetLockSeconds = 600,
+    TargetSkipSeconds = 120,
     MaxTargetDistance = 30000,
     MaxLevelGap = 700,
     ChaseSpeed = 250,
@@ -149,8 +149,8 @@ local LastConfigFingerprint = nil
 
 local NumericSettingLimits = {
     FleeHP = { 1, 100 },
-    TargetLockSeconds = { 5, 600 },
-    TargetSkipSeconds = { 1, 300 },
+    TargetLockSeconds = { 300, 600 },
+    TargetSkipSeconds = { 120, 300 },
     MaxTargetDistance = { 100, 100000 },
     MaxLevelGap = { 0, 10000 },
     ChaseSpeed = { 80, 250 },
@@ -1530,6 +1530,18 @@ local function ClearTarget(countAsKill)
     StopMovement()
 end
 
+-- When an automatic chase is abandoned, keep that player out of the scan
+-- long enough to avoid immediately selecting the same target again.
+local function AbandonCurrentTarget(countAsKill)
+    local player = CurrentTarget
+    if player and player.Parent then
+        local cooldown = math.max(120, tonumber(Settings.TargetSkipSeconds) or 120)
+        local retryAt = os.clock() + cooldown
+        TargetSkipUntil[player] = math.max(TargetSkipUntil[player] or 0, retryAt)
+    end
+    ClearTarget(countAsKill)
+end
+
 local function SkipCurrentTarget()
     if CurrentTarget then
         TargetSkipUntil[CurrentTarget] = os.clock() + Settings.TargetSkipSeconds
@@ -1839,8 +1851,16 @@ local function UpdateChase()
     local myHumanoid = GetHumanoid(LocalPlayer)
     local targetRoot = GetRoot(CurrentTarget)
     local targetHumanoid = GetHumanoid(CurrentTarget)
-    if not myRoot or not myHumanoid or myHumanoid.Health <= 0 or not targetRoot or not targetHumanoid or targetHumanoid.Health <= 0 then
+    if not myRoot or not myHumanoid or myHumanoid.Health <= 0 then
         ClearTarget(false)
+        return
+    end
+    if not targetRoot or not targetHumanoid then
+        AbandonCurrentTarget(false)
+        return
+    end
+    if targetHumanoid.Health <= 0 then
+        AbandonCurrentTarget(true)
         return
     end
 
@@ -3282,11 +3302,10 @@ TrackThread(task.spawn(function()
                 local valid = IsTargetValid(CurrentTarget)
                 local humanoid = GetHumanoid(CurrentTarget)
                 if not valid or not humanoid or humanoid.Health <= 0 then
-                    ClearTarget(humanoid and humanoid.Health <= 0)
+                    AbandonCurrentTarget(humanoid and humanoid.Health <= 0)
                     NoTargetSince = os.clock()
                 elseif os.clock() - TargetLockedAt >= Settings.TargetLockSeconds then
-                    TargetSkipUntil[CurrentTarget] = os.clock() + Settings.TargetSkipSeconds
-                    ClearTarget(false)
+                    AbandonCurrentTarget(false)
                     NoTargetSince = os.clock()
                 end
             end

@@ -1400,289 +1400,216 @@ end
 
 local StartGravityRushIfNeeded
 do
--- These are the game's published/observed entrance destinations by Sea.
--- requestEntrance is used only with this fixed allowlist, never with an arbitrary player CFrame.
--- Key entrances by Sea instead of a single PlaceId: Blox Fruits uses
--- multiple PlaceIds for the same Sea, so PlaceId-only lookup can reject a valid Sea.
-local BOUNTY_FAST_TP_ENTRANCES = {
-    ["Sea 1"] = {
-        Vector3.new(61163.8515625, 11.6796875, 1819.7841796875),
-        Vector3.new(-4607.82275, 872.54248, -1667.55688),
-        Vector3.new(-7894.6176757813, 5547.1416015625, -380.29119873047),
-    },
-    ["Sea 2"] = {
-        Vector3.new(923.21252441406, 126.9760055542, 32852.83203125),
-        Vector3.new(-6508.5581054688, 5000.034996032715, -132.83953857422),
-        Vector3.new(2284.912109375, 15.537666320801, 905.48291015625),
-    },
-    ["Sea 3"] = {
-        Vector3.new(-5083.26025390625, 314.605682373047, -3175.673095703125),
-        Vector3.new(-12471.169921875, 374.94024658203, -7551.677734375),
-    },
-}
+    local GRAVITY_TP_MIN_DISTANCE = 1000
+    local GRAVITY_TP_COOLDOWN = 4
+    local GRAVITY_TP_CAST_TIMEOUT = 3
+    local GRAVITY_TP_RELEASE_TIMEOUT = 3
 
-local function FindBountySpawnBypass(targetPosition, playerPosition)
-    -- Blox Fruits stores team spawn models under _WorldOrigin.PlayerSpawns.
-    -- The bypass chooses a server-recognized spawn different from the current
-    -- one, close enough to the player and nearest to the selected target.
-    local worldOrigin = Workspace:FindFirstChild("_WorldOrigin")
-    local playerSpawns = worldOrigin and worldOrigin:FindFirstChild("PlayerSpawns")
-    local teamSpawns = playerSpawns and playerSpawns:FindFirstChild(tostring(LocalPlayer.Team))
-    if not teamSpawns then return nil end
-
-    local locations = worldOrigin and worldOrigin:FindFirstChild("Locations")
-    local targetArea = ""
-    if locations then
-        for _, location in ipairs(locations:GetChildren()) do
-            local mesh = location:FindFirstChild("Mesh")
-            local radius = mesh and mesh.Scale and mesh.Scale.X
-            if radius and (location.Position - targetPosition).Magnitude <= radius then
-                targetArea = location.Name
-                break
-            end
-        end
-    end
-
-    local lowerArea = string.lower(targetArea)
-    if targetArea == ""
-        or string.find(lowerArea, "dimension", 1, true)
-        or string.find(lowerArea, "submerged", 1, true)
-        or string.find(lowerArea, "under", 1, true)
-        or targetArea == "Sealed Cavern" then
-        return nil
-    end
-
-    local data = LocalPlayer:FindFirstChild("Data")
-    local lastSpawnValue = data and data:FindFirstChild("LastSpawnPoint")
-    if lastSpawnValue and tostring(lastSpawnValue.Value) == "SubmergedIsland" then
-        return nil
-    end
-
-    local function ModelPosition(model)
-        local ok, pivot = pcall(function() return model:GetModelCFrame() end)
-        if ok and typeof(pivot) == "CFrame" then return pivot.Position end
-        ok, pivot = pcall(function() return model:GetPivot() end)
-        if ok and typeof(pivot) == "CFrame" then return pivot.Position end
-        return nil
-    end
-
-    local currentSpawn, currentSpawnDistance = nil, math.huge
-    local spawnModels = teamSpawns:GetChildren()
-    for _, model in ipairs(spawnModels) do
-        if model.Name ~= "Leviathan" then
-            local position = ModelPosition(model)
-            if position then
-                local d = (position - playerPosition).Magnitude
-                if d < currentSpawnDistance and d <= 5000 then
-                    currentSpawn, currentSpawnDistance = model, d
-                end
-            end
-        end
-    end
-
-    if not currentSpawn then return nil end
-
-    local bestModel, bestCFrame, bestTargetDistance = nil, nil, math.huge
-    for _, model in ipairs(spawnModels) do
-        if model ~= currentSpawn and model.Name ~= "Leviathan" then
-            local position = ModelPosition(model)
-            if position then
-                local fromPlayer = (position - playerPosition).Magnitude
-                local fromTarget = (position - targetPosition).Magnitude
-                if fromPlayer <= 10000 and fromTarget + 500 < (targetPosition - playerPosition).Magnitude
-                    and fromTarget < bestTargetDistance then
-                    local ok, pivot = pcall(function() return model:GetModelCFrame() end)
-                    if not ok or typeof(pivot) ~= "CFrame" then
-                        ok, pivot = pcall(function() return model:GetPivot() end)
-                    end
-                    if ok and typeof(pivot) == "CFrame" then
-                        bestModel, bestCFrame, bestTargetDistance = model, pivot, fromTarget
-                    end
-                end
-            end
-        end
-    end
-
-    return bestModel, bestCFrame, bestTargetDistance
-end
-
-local function FindNearestBountyEntrance(position)
-    local entrances = BOUNTY_FAST_TP_ENTRANCES[GetSeaName()]
-    if not entrances then return nil, math.huge end
-
-    local nearest, nearestDistance = nil, math.huge
-    for _, entrance in ipairs(entrances) do
-        local distance = (entrance - position).Magnitude
-        if distance < nearestDistance then
-            nearest = entrance
-            nearestDistance = distance
-        end
-    end
-    return nearest, nearestDistance
-end
-
-StartGravityRushIfNeeded = function()
-    if not Settings.GravityTP or GravityTeleportBusy or not CurrentTarget then return false end
-    if os.clock() - GravityTeleportLastAt < 4.0 then return false end
-
-    local targetPlayer = CurrentTarget
-    local targetRoot = GetRoot(targetPlayer)
-    local myRoot = GetRoot(LocalPlayer)
-    local humanoid = GetHumanoid(LocalPlayer)
-    if not (targetRoot and myRoot and humanoid and humanoid.Health > 0) then return false end
-
-    local distance = (targetRoot.Position - myRoot.Position).Magnitude
-    if distance <= 1000 then return false end
-
-    -- Keep entrance data only as a fallback. The primary long-range path
-    -- uses the game's team spawn points when a safe candidate is available.
-    local entrance, entranceDistance = FindNearestBountyEntrance(targetRoot.Position)
-
-    GravityTeleportBusy = true
-    GravityTeleportLastAt = os.clock()
-    GravityTeleportToken += 1
-    local token = GravityTeleportToken
-    local startPosition = myRoot.Position
-    StopMovement()
-
-    TrackThread(task.spawn(function()
-        local ok, err = pcall(function()
-            if not Alive() or token ~= GravityTeleportToken
-                or CurrentTarget ~= targetPlayer or not targetPlayer.Parent then
-                return
-            end
-
-            -- First use a server-recognized team spawn when the target is
-            -- farther than 8,000 studs. This avoids arbitrary CFrame-to-player
-            -- warps that the server commonly rolls back.
-            if distance > 8000 then
-                local spawnModel, spawnCFrame = FindBountySpawnBypass(targetRoot.Position, startPosition)
-                if spawnModel and spawnCFrame then
-                    local currentCharacter = GetCharacter(LocalPlayer)
-                    local currentHumanoid = GetHumanoid(LocalPlayer)
-                    local commF = GetCommF()
-                    if currentCharacter and currentHumanoid and currentHumanoid.Health > 0
-                        and commF and commF:IsA("RemoteFunction") then
-                        local lastSpawnScript = currentCharacter:FindFirstChild("LastSpawnPoint")
-                        if lastSpawnScript then
-                            pcall(function() lastSpawnScript.Disabled = true end)
-                        end
-
-                        local spawnRequestOk, spawnRequestError = pcall(function()
-                            commF:InvokeServer("SetLastSpawnPoint", spawnModel.Name)
-                            commF:InvokeServer("SetSpawnPoint")
-                        end)
-
-                        if spawnRequestOk and Alive() and token == GravityTeleportToken
-                            and CurrentTarget == targetPlayer and GetCharacter(LocalPlayer) == currentCharacter then
-                            pcall(function()
-                                currentCharacter:PivotTo(spawnCFrame)
-                                currentHumanoid:ChangeState(15)
-                            end)
-
-                            -- Wait through the same interval in which the old
-                            -- arbitrary CFrame teleport was being rolled back.
-                            local stableSince = nil
-                            local verifyDeadline = os.clock() + 1.8
-                            local stableArrival = false
-                            while Alive() and token == GravityTeleportToken
-                                and CurrentTarget == targetPlayer and os.clock() < verifyDeadline do
-                                local currentRoot = GetRoot(LocalPlayer)
-                                local currentTargetRoot = GetRoot(targetPlayer)
-                                if currentRoot and currentTargetRoot
-                                    and (currentRoot.Position - spawnCFrame.Position).Magnitude <= 450
-                                    and (currentTargetRoot.Position - currentRoot.Position).Magnitude
-                                        <= math.max(1500, distance - 500) then
-                                    stableSince = stableSince or os.clock()
-                                    if os.clock() - stableSince >= 0.65 then
-                                        stableArrival = true
-                                        break
-                                    end
-                                else
-                                    stableSince = nil
-                                end
-                                task.wait(0.05)
-                            end
-
-                            if stableArrival then
-                                LastError = nil
-                                return
-                            end
-                            LastError = "Spawn-point bypass was not retained by the server; normal chase continues."
-                        else
-                            LastError = "Spawn-point bypass request failed: " .. tostring(spawnRequestError)
+    local function FindGravityTool()
+        local containers = {
+            GetCharacter(LocalPlayer),
+            LocalPlayer:FindFirstChild("Backpack"),
+        }
+        for _, container in pairs(containers) do
+            if container then
+                for _, item in ipairs(container:GetChildren()) do
+                    if item:IsA("Tool")
+                        and item.ToolTip == "Blox Fruit"
+                        and string.find(string.lower(item.Name), "gravity", 1, true)
+                        and item:FindFirstChild("InFlight") then
+                        local level = item:FindFirstChild("Level")
+                        if not level or (tonumber(level.Value) or 0) >= 50 then
+                            return item
                         end
                     end
                 end
             end
+        end
+        return nil
+    end
 
-            -- If no valid spawn was available (or the server rejected it),
-            -- use requestEntrance only when a known entrance shortens the route.
-            if not entrance or entranceDistance + 500 >= distance then
-                if not LastError then
-                    LastError = "No accepted spawn/entrance bypass; normal chase continues."
-                end
-                return
-            end
-
-            local commF = GetCommF()
-            if not commF or not commF:IsA("RemoteFunction") then
-                LastError = "Fast TP fallback: CommF_ is unavailable; normal chase continues."
-                return
-            end
-
-            local callDone = false
-            local callOk, callResult = false, nil
-            task.spawn(function()
-                callOk, callResult = pcall(function()
-                    return commF:InvokeServer("requestEntrance", entrance)
+    -- Gravity's actual F skill uses unnamed RemoteFunctions parented to the
+    -- Humanoid. The game server handles the destination and starts InFlight.
+    local function InvokeGravityRemotes(humanoid, ...)
+        local args = table.pack(...)
+        local state = { Pending = 0, Calls = 0 }
+        for _, remote in ipairs(humanoid:GetChildren()) do
+            if remote:IsA("RemoteFunction") and remote.Name == "" then
+                state.Pending += 1
+                state.Calls += 1
+                task.spawn(function()
+                    pcall(function()
+                        remote:InvokeServer(table.unpack(args, 1, args.n))
+                    end)
+                    state.Pending = math.max(0, state.Pending - 1)
                 end)
-                callDone = true
+            end
+        end
+        return state
+    end
+
+    local function GetGravityGoal(root, targetRoot)
+        local aim = targetRoot.Position
+        local goal = root.CFrame.Rotation + aim + Vector3.new(0, 3, 0)
+
+        -- Match the source Auto Bounty's SafeGoal behaviour when Walk on Water
+        -- is enabled: keep a Gravity arrival above the water surface.
+        if Settings.WalkOnWater then
+            local map = Workspace:FindFirstChild("Map")
+            local plane = map and map:FindFirstChild("WaterBase-Plane")
+            if plane and plane:IsA("BasePart") then
+                local surface = plane.Position.Y + plane.Size.Y * 0.5
+                if goal.Position.Y < surface + 12 then
+                    goal = goal + Vector3.new(0, surface + 12 - goal.Position.Y, 0)
+                end
+            end
+        end
+        return goal, aim
+    end
+
+    local function ReleaseGravityFlight(tool, humanoid, targetPlayer, token)
+        local root = GetRoot(LocalPlayer)
+        local deadline = os.clock() + GRAVITY_TP_RELEASE_TIMEOUT
+        while Alive() and token == GravityTeleportToken
+            and tool.Parent == GetCharacter(LocalPlayer)
+            and tool:FindFirstChild("InFlight")
+            and tool.InFlight.Value == true
+            and os.clock() < deadline do
+            root = GetRoot(LocalPlayer) or root
+            if root then
+                InvokeGravityRemotes(humanoid, "F", root.CFrame)
+            end
+            task.wait(0.2)
+        end
+        task.wait(0.1)
+
+        local finalRoot = GetRoot(LocalPlayer)
+        local targetRoot = GetRoot(targetPlayer)
+        if finalRoot and targetRoot and targetRoot.Parent then
+            return (targetRoot.Position - finalRoot.Position).Magnitude
+        end
+        return math.huge
+    end
+
+    StartGravityRushIfNeeded = function()
+        if not Settings.GravityTP or GravityTeleportBusy or not CurrentTarget then return false end
+        if os.clock() - GravityTeleportLastAt < GRAVITY_TP_COOLDOWN then return false end
+
+        local targetPlayer = CurrentTarget
+        local targetRoot = GetRoot(targetPlayer)
+        local myRoot = GetRoot(LocalPlayer)
+        local humanoid = GetHumanoid(LocalPlayer)
+        if not targetRoot or not myRoot or not humanoid or humanoid.Health <= 0 or humanoid.Sit then
+            return false
+        end
+
+        local distance = (targetRoot.Position - myRoot.Position).Magnitude
+        if distance <= GRAVITY_TP_MIN_DISTANCE then return false end
+
+        local tool = FindGravityTool()
+        if not tool then
+            GravityTeleportLastAt = os.clock()
+            LastError = "Gravity F TP needs the Gravity fruit (F mastery 50+). Normal chase continues."
+            return false
+        end
+
+        GravityTeleportBusy = true
+        GravityTeleportLastAt = os.clock()
+        GravityTeleportToken += 1
+        local token = GravityTeleportToken
+        StopMovement()
+
+        TrackThread(task.spawn(function()
+            local ok, err = pcall(function()
+                if not Alive() or token ~= GravityTeleportToken
+                    or CurrentTarget ~= targetPlayer or not targetPlayer.Parent then
+                    return
+                end
+
+                local currentCharacter = GetCharacter(LocalPlayer)
+                local currentHumanoid = GetHumanoid(LocalPlayer)
+                local currentRoot = GetRoot(LocalPlayer)
+                if not currentCharacter or not currentHumanoid or not currentRoot
+                    or currentHumanoid.Health <= 0 then
+                    return
+                end
+
+                -- A delayed F reply may leave Gravity flight active after a
+                -- previous attempt. Cancel it with the current root CFrame.
+                if tool.Parent == currentCharacter and tool:FindFirstChild("InFlight")
+                    and tool.InFlight.Value == true then
+                    local finalDistance = ReleaseGravityFlight(tool, currentHumanoid, targetPlayer, token)
+                    LastError = finalDistance <= 350 and nil
+                        or "Gravity flight was already active; released it and resumed chase."
+                    return
+                end
+
+                if tool.Parent ~= currentCharacter then
+                    pcall(function() currentHumanoid:EquipTool(tool) end)
+                    task.wait(0.05)
+                end
+                if tool.Parent ~= GetCharacter(LocalPlayer) then
+                    LastError = "Could not equip Gravity fruit for F teleport."
+                    return
+                end
+
+                local liveTargetRoot = GetRoot(targetPlayer)
+                local liveRoot = GetRoot(LocalPlayer)
+                if not liveTargetRoot or not liveRoot then return end
+                local goal, aim = GetGravityGoal(liveRoot, liveTargetRoot)
+
+                local cast = InvokeGravityRemotes(currentHumanoid, "F", true, goal, aim, true)
+                if cast.Calls == 0 then
+                    LastError = "Gravity F remote was not found under Humanoid."
+                    return
+                end
+
+                local castDeadline = os.clock() + GRAVITY_TP_CAST_TIMEOUT
+                local settleAt = nil
+                while Alive() and token == GravityTeleportToken
+                    and CurrentTarget == targetPlayer
+                    and tool.Parent == GetCharacter(LocalPlayer)
+                    and tool:FindFirstChild("InFlight")
+                    and tool.InFlight.Value ~= true
+                    and os.clock() < castDeadline do
+                    if cast.Pending == 0 then
+                        settleAt = settleAt or (os.clock() + 0.3)
+                        if os.clock() >= settleAt then break end
+                    else
+                        settleAt = nil
+                    end
+                    task.wait(0.03)
+                end
+
+                local launched = tool.Parent == GetCharacter(LocalPlayer)
+                    and tool:FindFirstChild("InFlight")
+                    and tool.InFlight.Value == true
+                if not launched then
+                    LastError = "Gravity F did not start. Check that the fruit is Gravity and F is unlocked."
+                    return
+                end
+
+                -- The source Auto Bounty releases F only after Gravity's cast
+                -- completes; sending it repeatedly with our current CFrame
+                -- cancels the flight without overwriting the server teleport.
+                local finalDistance = ReleaseGravityFlight(tool, currentHumanoid, targetPlayer, token)
+                if finalDistance <= 350 then
+                    LastError = nil
+                elseif finalDistance < math.huge then
+                    LastError = "Gravity F moved you; target shifted. Normal chase is finishing the approach."
+                else
+                    LastError = "Gravity F completed; normal chase is continuing."
+                end
             end)
 
-            local requestDeadline = os.clock() + 5.0
-            while Alive() and token == GravityTeleportToken
-                and CurrentTarget == targetPlayer and not callDone
-                and os.clock() < requestDeadline do
-                task.wait(0.05)
+            if not ok then
+                LastError = "Gravity F TP: " .. tostring(err)
             end
+            GravityTeleportBusy = false
+        end))
 
-            if not callDone then
-                LastError = "Direct BTP was rejected; entrance request timed out."
-                return
-            end
-            if not callOk then
-                LastError = "Direct BTP was rejected; entrance request failed: " .. tostring(callResult)
-                return
-            end
-
-            local arrivalDeadline = os.clock() + 3.0
-            local entranceArrived = false
-            while Alive() and token == GravityTeleportToken
-                and CurrentTarget == targetPlayer and os.clock() < arrivalDeadline do
-                local currentRoot = GetRoot(LocalPlayer)
-                if currentRoot and (currentRoot.Position - startPosition).Magnitude >= 50 then
-                    entranceArrived = true
-                    break
-                end
-                task.wait(0.05)
-            end
-
-            if entranceArrived then
-                LastError = "Direct BTP was rejected; moved to a map entrance, normal chase continues."
-            else
-                LastError = "Direct BTP and entrance TP were not accepted; normal chase continues."
-            end
-        end)
-
-        if not ok then
-            LastError = "Fast TP: " .. tostring(err)
-        end
-        GravityTeleportBusy = false
-    end))
-    return true
-end
-
+        return true
+    end
 end
 
 local function SetTarget(player)

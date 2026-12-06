@@ -11,7 +11,7 @@ A separate Blox Fruits Auto Bounty prototype, based on the visible workflow in t
 - Cinematic target acquisition: smooth camera pan/zoom to a three-quarter view of the selected player, followed by continuous spectate tracking while the local character independently approaches using the Nidal-style WalkSpeed+jump controller.
 - Target profile headshot, animated lock ring, status transitions, animated accent line, panel entrance and button hover/press feedback.
 - `VIEW ON/OFF` button to toggle spectating without disabling target selection or chase.
-- Optional long-range direct client-side teleport toward the selected bounty target (when farther than 350 studs); `TP ON/OFF` toggles it, then the regular Nidal-style WalkSpeed chase takes over.
+- Optional long-range Fast TP using the game's `requestEntrance` server mechanism and a fixed allowlist of known entrances for the current Sea; it activates beyond 1,000 studs only when the entrance meaningfully shortens the route, then the regular Nidal-style WalkSpeed chase takes over. `TP ON/OFF` toggles it.
 - Target filtering for living players, PvP-enabled status, safe-zone markers, same-team players and configurable level/distance limits.
 - Target lock timeout and temporary skip list.
 - Auto-equip preference for a selected weapon family (Melee by default).
@@ -57,7 +57,7 @@ While spectating on PC, **hold right mouse button and drag** to orbit around the
 
 ## Long-range approach
 
-When `TP` is enabled and the selected target is more than 350 studs away, the script attempts a one-step client-side character-root reposition to a point just behind the target. It then hands control back to the normal Nidal-style WalkSpeed chase. This does not use the Gravity fruit. Roblox can correct or block client-side character movement, so it is not guaranteed to replicate as a server-authoritative teleport in every session.
+When `TP` is enabled and the selected target is more than 1,000 studs away, the script finds the nearest known entrance for the current Sea and requests that entrance through the game's `CommF_:InvokeServer("requestEntrance", position)` mechanism. It only makes the request when that known entrance is at least 500 studs closer to the target than the current position. The script then verifies that the character actually moved before handing the final approach back to the normal Nidal-style WalkSpeed chase. It does not set the character's CFrame to an arbitrary player position, does not call Gravity F, and falls back to normal chase if the game does not accept or complete the entrance request. The supported entrance allowlist currently covers the three standard Blox Fruits Sea PlaceIds.
 
 ## Combat and race options
 
